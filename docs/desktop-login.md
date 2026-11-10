@@ -13,6 +13,8 @@ Deploy the website with migration `0027_desktop_browser_login.sql`, then distrib
 
 No new environment variables or Pi SDK changes are required. Existing `AUTH_SECRET` and database configuration remain in use.
 
+Behind a reverse proxy, overwrite `Host` and `X-Forwarded-Host` with the public host including its port, and `X-Forwarded-Proto` with the public scheme. Desktop authorization compares `Origin` to this public origin, since Next.js may expose an internal address such as `http://localhost:3002` in `request.url`. Unrelated origins are still rejected.
+
 ## Verification
 
 From the website repository, with the local server running and its environment loaded:

@@ -2,6 +2,7 @@ import { auth } from "@/app/(auth)/auth";
 import {
   DESKTOP_CALLBACK,
   desktopSecretPattern,
+  isDesktopLoginSameOrigin,
 } from "@/lib/auth/desktop-login";
 import { createDesktopLoginGrant } from "@/lib/db/desktop-login-queries";
 import { getMemberByUserId } from "@/lib/db/organization-queries";
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
     "cache-control": "no-store",
     "referrer-policy": "no-referrer",
   };
-  if (request.headers.get("origin") !== new URL(request.url).origin) {
+  if (!isDesktopLoginSameOrigin(request)) {
     return new Response(null, { headers, status: 403 });
   }
   const session = await auth();
