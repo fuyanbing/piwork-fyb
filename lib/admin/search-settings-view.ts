@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SEARCH_ADAPTER_TYPES } from "@/lib/search/adapter-types";
 
 /**
  * Response contracts of the search settings API: the service produces them
@@ -8,7 +7,7 @@ import { SEARCH_ADAPTER_TYPES } from "@/lib/search/adapter-types";
  * or any server module.
  */
 
-const adapterTypeSchema = z.enum(SEARCH_ADAPTER_TYPES);
+const searchServiceIdSchema = z.uuid();
 
 export type SearchChannelTestResult = z.infer<
   typeof searchChannelTestResultSchema
@@ -66,35 +65,31 @@ export const searchChannelViewSchema = z.object({
     testedAt: z.string().nullable(),
   }),
   enabled: z.boolean(),
-  id: adapterTypeSchema,
-  /** Values the pinned provider may take; empty for the direct channels. */
-  providers: z.array(z.string()),
-  /** The pinned provider and package of the plugin channel; nothing else. */
-  publicConfig: z.object({
-    package: z.string().optional(),
-    provider: z.string().optional(),
-  }),
+  id: searchServiceIdSchema,
+  modelCredential: z.boolean(),
+  /** Public display metadata from the server registry. */
+  name: z.string(),
+  piPackage: z.object({ host: z.string(), id: z.string() }).optional(),
+  /** Service settings cannot specify endpoints or executable implementations. */
+  publicConfig: z.object({}).strict(),
   /** First failing check of the local "currently valid" rule; null when valid. */
   reason: z.string().nullable(),
+  registrationUrl: z.string().url(),
   revision: z.number().int().min(0),
   valid: z.boolean(),
 });
 
 const policySchema = z.object({
   enabled: z.boolean(),
-  fallbackChannelId: adapterTypeSchema.nullable(),
-  fallbackEnabled: z.boolean(),
-  primaryChannelId: adapterTypeSchema.nullable(),
+  primaryChannelId: searchServiceIdSchema.nullable(),
 });
 
 export type SearchSettingsView = z.infer<typeof searchSettingsViewSchema>;
 
 /** The admin view: no key, no ciphertext, no provider response. */
 export const searchSettingsViewSchema = z.object({
-  /** One row per adapter type, whether or not it was ever saved. */
-  channels: z
-    .array(searchChannelViewSchema)
-    .length(SEARCH_ADAPTER_TYPES.length),
+  /** One row per registered service. */
+  channels: z.array(searchChannelViewSchema),
   /** Installations an admin may reference for a channel credential. */
   credentialRefs: z.array(
     z.object({
@@ -107,7 +102,7 @@ export const searchSettingsViewSchema = z.object({
   /** Null until the first save. */
   policy: policySchema.nullable(),
   revision: z.number().int().min(0),
-  /** `needs_attention`: switched on but the primary is not valid. */
+  /** `needs_attention`: switched on but the selected service is invalid. */
   status: z.enum(["disabled", "needs_attention", "ready"]),
   updatedAt: z.string().nullable(),
 });

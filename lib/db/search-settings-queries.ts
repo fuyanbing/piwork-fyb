@@ -5,7 +5,7 @@ import { encryptPluginCredentials } from "../model-plugins/credentials";
 import { getDb } from "./client";
 import {
   type ModelProviderPluginRecord,
-  modelProviderPlugin,
+  piPackage,
   type SearchAdapterType,
   type SearchChannelRecord,
   searchCallRecord,
@@ -29,8 +29,6 @@ export type SearchPolicySnapshot = {
   channels: SearchChannelRecord[];
   settings: {
     enabled: boolean;
-    fallbackChannelId: string | null;
-    fallbackEnabled: boolean;
     primaryChannelId: string | null;
     revision: number;
   } | null;
@@ -42,8 +40,6 @@ export async function loadSearchPolicySnapshot(): Promise<SearchPolicySnapshot> 
   const [settings] = await db
     .select({
       enabled: searchSettings.enabled,
-      fallbackChannelId: searchSettings.fallbackChannelId,
-      fallbackEnabled: searchSettings.fallbackEnabled,
       primaryChannelId: searchSettings.primaryChannelId,
       revision: searchSettings.revision,
     })
@@ -55,20 +51,6 @@ export async function loadSearchPolicySnapshot(): Promise<SearchPolicySnapshot> 
     .from(searchChannel)
     .orderBy(asc(searchChannel.id));
   return { channels, settings: settings ?? null };
-}
-
-/** Model plugin installations referenced by `model-plugin` credential sources. */
-export async function loadSearchCredentialRefs(
-  ids: readonly string[]
-): Promise<ModelProviderPluginRecord[]> {
-  if (ids.length === 0) {
-    return [];
-  }
-  const rows = await getDb()
-    .select()
-    .from(modelProviderPlugin)
-    .where(inArray(modelProviderPlugin.id, [...ids]));
-  return rows;
 }
 
 export type SearchChannelCredentialSave =
@@ -90,8 +72,6 @@ export type SearchPolicySave = {
   expectedRevision: number;
   settings: {
     enabled: boolean;
-    fallbackChannelId: SearchAdapterType | null;
-    fallbackEnabled: boolean;
     primaryChannelId: SearchAdapterType | null;
   };
   userId: string;
@@ -116,6 +96,27 @@ export async function saveSearchPolicy(
       const currentRevision = current?.revision ?? 0;
       if (currentRevision !== input.expectedRevision) {
         throw new SearchSettingsConflictError();
+      }
+      const requested = [
+        ...new Set([
+          ...input.channels.map((row) => row.id),
+          ...(input.settings.primaryChannelId
+            ? [input.settings.primaryChannelId]
+            : []),
+        ]),
+      ];
+      if (requested.length) {
+        const packages = await tx
+          .select()
+          .from(piPackage)
+          .where(inArray(piPackage.id, requested))
+          .for("update");
+        if (
+          packages.length !== requested.length ||
+          packages.some((pkg) => !pkg.resourceSummary.webSearch)
+        ) {
+          throw new SearchSettingsConflictError();
+        }
       }
       const existing = await tx.select().from(searchChannel);
       for (const draft of input.channels) {
@@ -262,24 +263,6 @@ export type SearchCredentialRefOption = Pick<
   | "providerKey"
   | "updatedAt"
 >;
-
-/** Installations of one provider, the only ones a channel may reference. */
-export function loadSearchCredentialRefOptions(
-  providerKey: string
-): Promise<SearchCredentialRefOption[]> {
-  return getDb()
-    .select({
-      credentialsConfigured: modelProviderPlugin.credentialsConfigured,
-      displayName: modelProviderPlugin.displayName,
-      enabled: modelProviderPlugin.enabled,
-      id: modelProviderPlugin.id,
-      providerKey: modelProviderPlugin.providerKey,
-      updatedAt: modelProviderPlugin.updatedAt,
-    })
-    .from(modelProviderPlugin)
-    .where(eq(modelProviderPlugin.providerKey, providerKey))
-    .orderBy(asc(modelProviderPlugin.displayName));
-}
 
 export type NewSearchCallRecord = typeof searchCallRecord.$inferInsert;
 

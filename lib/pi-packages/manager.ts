@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 
 import {
@@ -17,6 +17,7 @@ import {
   createPiPackage,
   deletePiPackage,
   getPiPackageBySource,
+  revokePiPackageSearch,
 } from "@/lib/db/pi-package-queries";
 import { getSkillRecordsBySourcePackage } from "@/lib/db/queries";
 import type { PiPackageResourceSummary } from "@/lib/db/schema";
@@ -28,8 +29,11 @@ import {
   type PiResourceType,
   readPiManifest,
 } from "./resources";
-import { isKnownSearchPackageSource } from "./runtime-flag";
-import { governSearchPackageSettingsOf } from "./search-package-governance";
+import { isUploadSource } from "./sources";
+import {
+  readWebSearchManifest,
+  searchPackageShipsResources,
+} from "./web-search";
 
 /**
  * 官方 pi 包安装/卸载流水线。
@@ -44,8 +48,14 @@ const REPO_ROOT = process.cwd();
 
 export type PiPackageErrorCode =
   | "alreadyInstalled"
+  /** A search package that also ships extensions, skills, prompts or themes. */
+  | "hasResources"
   | "installFailed"
+  /** An uploaded package whose name, version or search declaration is unusable. */
+  | "invalidPackage"
   | "invalidSource"
+  /** A package that does not declare a search service. */
+  | "notSearch"
   | "notFound"
   | "systemProtected";
 
@@ -91,49 +101,12 @@ function getPiPackageManager(): Promise<PackageManager> {
   return packageManagerPromise;
 }
 
-/** 串行变更队列:install/uninstall 全走此队列,防 settings.json 并发写坏 */
+/** 串行变更队列:install/uninstall/上传全走此队列,防 settings.json 并发写坏 */
 let mutationQueue: Promise<unknown> = Promise.resolve();
-function enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
+export function enqueueMutation<T>(operation: () => Promise<T>): Promise<T> {
   const next = mutationQueue.then(operation, operation);
   mutationQueue = next.catch(() => undefined);
   return next;
-}
-
-/**
- * Stops known search packages from loading their extensions into business
- * sessions (the settings layer, see search-package-governance.ts). The
- * package stays installed, updatable and removable; only its extensions are
- * emptied. The caller must already hold the mutation queue: the settings are
- * shared with installs, so a concurrent write would corrupt them.
- */
-async function governSearchPackagesLocked(): Promise<void> {
-  const settings = await getManagedSettingsManager();
-  if (await governSearchPackageSettingsOf(settings)) {
-    console.info(
-      "Disabled extensions of known search packages in managed settings."
-    );
-  }
-}
-
-/**
- * Once per process: normalizes entries left as plain strings by an earlier
- * version (a deployment that had pi-web-access installed before the
- * upgrade). A failure is only logged: sessions still have the second layer
- * that filters by install directory. The managed agentDir is left untouched
- * in test environments.
- */
-let searchPackagesGoverned = false;
-export function ensureSearchPackageGovernance(): Promise<void> {
-  if (searchPackagesGoverned || isTestEnvironment) {
-    return Promise.resolve();
-  }
-  searchPackagesGoverned = true;
-  return enqueueMutation(governSearchPackagesLocked).catch((error) => {
-    console.warn(
-      "Failed to govern search packages in managed settings:",
-      error
-    );
-  });
 }
 
 const NPM_NAME_PATTERN = /^@?[a-z0-9][a-z0-9._/-]*$/i;
@@ -142,9 +115,10 @@ const NPM_VERSION_PATTERN = /^[\w.+\-^~*<>=]+$/;
 /**
  * 校验并规范化安装源:"npm:<name>[@<version>]",或本地绝对路径
  * (仅开发/测试环境且位于仓库内,供 e2e fixture 使用)。
+ * 内置搜索服务和上传的插件各有自己的入口,不走这里。
  */
-export function validatePiPackageSource(raw: string): string {
-  const source = raw.trim();
+export function validatePiPackageSource(rawSource: string): string {
+  const source = rawSource.trim();
   if (!source) {
     throw new PiPackageError("invalidSource");
   }
@@ -197,10 +171,11 @@ async function readPackageJson(installedPath: string) {
     };
     return {
       name: typeof parsed.name === "string" ? parsed.name : "",
+      pkg: parsed,
       version: typeof parsed.version === "string" ? parsed.version : "",
     };
   } catch {
-    return { name: "", version: "" };
+    return { name: "", pkg: null, version: "" };
   }
 }
 
@@ -231,6 +206,7 @@ async function buildResourceSummary(
 }
 
 export type InstallPiPackageResult = {
+  id: string;
   installedSkills: string[];
   name: string;
   resourceSummary: PiPackageResourceSummary;
@@ -284,10 +260,12 @@ async function extractPackageSkills(
 export async function installPiPackage({
   source: rawSource,
   system = false,
+  requireWebSearch = false,
   userId,
 }: {
   source: string;
   system?: boolean;
+  requireWebSearch?: boolean;
   userId: string | null;
 }): Promise<InstallPiPackageResult> {
   const source = validatePiPackageSource(rawSource);
@@ -313,47 +291,18 @@ export async function installPiPackage({
       );
     }
 
-    // Known search package: disable its extensions right after the install
-    // (search is provided through the unified gateway). A governance failure
-    // does not roll the install back; sessions filter by install directory.
-    if (isKnownSearchPackageSource(source)) {
-      await governSearchPackagesLocked().catch((error) => {
-        console.warn(`Failed to disable extensions of ${source}:`, error);
-      });
-    }
-
     try {
       const installedPath = manager.getInstalledPath(source, "user");
       if (!installedPath) {
         throw new Error("Installed package path not found");
       }
-      const { name, version } = await readPackageJson(installedPath);
-      const resourceSummary = await buildResourceSummary(installedPath);
-      const { installedSkills, skippedSkills } = await extractPackageSkills(
+      return await registerInstalledPackage({
         installedPath,
-        source,
-        userId
-      );
-
-      await createPiPackage({
-        createdBy: userId,
-        installedPath,
-        installedSkills,
-        name: name || source,
-        resourceSummary,
+        requireWebSearch,
         source,
         system,
-        version,
+        userId,
       });
-
-      return {
-        installedSkills,
-        name: name || source,
-        resourceSummary,
-        skippedSkills,
-        source,
-        version,
-      };
     } catch (error) {
       // 安装后流水线失败:回滚包落盘与 settings,不留半装状态
       await manager.removeAndPersist(source).catch(() => undefined);
@@ -370,6 +319,74 @@ export async function installPiPackage({
   });
 }
 
+/**
+ * Validates a package that is already on disk and records it: the search
+ * service it declares, a count of its Pi resources and its skills. The
+ * package itself is neither installed nor removed here, so the npm path and
+ * the upload path share every rule.
+ */
+export async function registerInstalledPackage({
+  installedPath,
+  requireWebSearch,
+  source,
+  system = false,
+  userId,
+}: {
+  installedPath: string;
+  requireWebSearch: boolean;
+  source: string;
+  system?: boolean;
+  userId: string | null;
+}): Promise<InstallPiPackageResult> {
+  const { name, version, pkg } = await readPackageJson(installedPath);
+  const webSearch = readWebSearchManifest(pkg);
+  if (requireWebSearch && !webSearch) {
+    throw new PiPackageError(
+      "notSearch",
+      "Package does not declare web search"
+    );
+  }
+  const resourceSummary = await buildResourceSummary(installedPath);
+  if (webSearch) {
+    // A search service is configuration only. A package that also ships
+    // extensions, skills, prompts or themes is rejected here, before any of
+    // its skills reach the skill library.
+    if (searchPackageShipsResources(resourceSummary)) {
+      throw new PiPackageError(
+        "hasResources",
+        "Search packages must not contain Pi resources"
+      );
+    }
+    resourceSummary.webSearch = webSearch;
+  }
+  const { installedSkills, skippedSkills } = await extractPackageSkills(
+    installedPath,
+    source,
+    userId
+  );
+
+  const installed = await createPiPackage({
+    createdBy: userId,
+    installedPath,
+    installedSkills,
+    name: name || source,
+    resourceSummary,
+    source,
+    system,
+    version,
+  });
+
+  return {
+    id: installed.id,
+    installedSkills,
+    name: name || source,
+    resourceSummary,
+    skippedSkills,
+    source,
+    version,
+  };
+}
+
 export async function uninstallPiPackage(source: string): Promise<{
   deleted: boolean;
   removedSkills: string[];
@@ -383,6 +400,7 @@ export async function uninstallPiPackage(source: string): Promise<{
   }
 
   return enqueueMutation(async () => {
+    await revokePiPackageSearch(source);
     const skillRecords = await getSkillRecordsBySourcePackage(source);
     const removedSkills: string[] = [];
     for (const recordSkill of skillRecords) {
@@ -395,8 +413,14 @@ export async function uninstallPiPackage(source: string): Promise<{
       }
     }
 
-    const manager = await getPiPackageManager();
-    await manager.removeAndPersist(source).catch(() => undefined);
+    // An uploaded package is a copy that only piwork reads; everything else
+    // is Pi's to remove.
+    if (isUploadSource(source)) {
+      await rm(record.installedPath, { force: true, recursive: true });
+    } else {
+      const manager = await getPiPackageManager();
+      await manager.removeAndPersist(source);
+    }
     await deletePiPackage(source);
     return { deleted: true, removedSkills };
   });

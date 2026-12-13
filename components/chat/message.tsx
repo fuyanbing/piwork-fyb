@@ -28,6 +28,7 @@ import {
   type ReasoningPartWithTiming,
 } from "./message-reasoning";
 import { MessageSources } from "./message-sources";
+import { MessageWebSearch } from "./message-web-search";
 import { PreviewAttachment } from "./preview-attachment";
 import { TextAttachmentPreview } from "./text-attachment-preview";
 import { UserAvatar } from "./user-avatar";
@@ -56,6 +57,14 @@ function ToolStatusText() {
   const { t } = usePreferences();
   const { toolStatus } = useDataStream();
   if (!toolStatus) {
+    return null;
+  }
+  // The search outcome part replaces the finished status line; any other
+  // tool keeps its regular status text.
+  if (
+    toolStatus.phase === "end" &&
+    toolStatus.toolName === "platform_web_search"
+  ) {
     return null;
   }
 
@@ -190,7 +199,8 @@ const PurePreviewMessage = ({
       part.type === "data-delivered-file" ||
       part.type === "file" ||
       part.type === "source-url" ||
-      part.type === "data-web-source"
+      part.type === "data-web-source" ||
+      part.type === "data-web-search"
   );
   const isThinking = isAssistant && isLoading && !hasAnyContent;
 
@@ -238,6 +248,10 @@ const PurePreviewMessage = ({
     if (type === "reasoning") {
       // 已由顶部 MessageReasoning 面板聚合展示
       return null;
+    }
+
+    if (type === "data-web-search") {
+      return <MessageWebSearch key={part.data.toolCallId} search={part.data} />;
     }
 
     if (type === "text") {

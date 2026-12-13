@@ -7,3 +7,12 @@ import { resolve } from "node:path";
  * manager.ts 的数据库/技能依赖。
  */
 export const MANAGED_AGENT_DIR = resolve(process.cwd(), ".piwork", "pi-agent");
+
+/**
+ * Where an uploaded package is kept. It is never registered with Pi or
+ * executed: only its declaration is read, once, when it is recorded. The
+ * name is encoded so two package names never share a folder.
+ */
+export function uploadedPackageDir(name: string): string {
+  return resolve(MANAGED_AGENT_DIR, "uploaded", encodeURIComponent(name));
+}

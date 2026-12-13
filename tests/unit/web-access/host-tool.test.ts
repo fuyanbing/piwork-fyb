@@ -50,6 +50,7 @@ const ADAPTER_RESULT = {
 };
 const RESPONSE: SearchResponse = {
   channel: "deepseek",
+      hasPublishedDates: true,
   provider: "deepseek",
   recency: "approximate",
   results: [SOURCE],
@@ -130,8 +131,9 @@ test("a bridged call is one run of the unified gateway; identity comes from the 
 test("the tool text states the limits of the channel that served the call", () => {
   const results: SearchResponse["results"] = [];
   const plugin = {
-    channel: "pi-web-access-mcp" as const,
-    provider: "tavily",
+    channel: "brave" as const,
+    hasPublishedDates: false,
+    provider: "brave",
     results,
   };
   assert.match(
@@ -152,7 +154,7 @@ test("the tool text states the limits of the channel that served the call", () =
   );
   assert.equal(
     /Note:/.test(
-      webSearchResultText({ ...plugin, channel: "tavily", recency: "none" })
+      webSearchResultText({ ...plugin, hasPublishedDates: true, channel: "tavily", recency: "none" })
     ),
     false,
     "no limit to report, no note"

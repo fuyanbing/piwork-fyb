@@ -85,8 +85,7 @@ export function reserveSearchAdmission(userId: string): () => void {
 
 /**
  * Counts one logical search against the real run id. Tool calls of the same
- * run share the budget however many closures were created for it; a fallback
- * attempt is part of the same logical call and is not counted again.
+ * run share the budget across all tool closures.
  */
 export function reserveSearchRunBudget(runId: string, lane: SearchLane): void {
   const now = Date.now();

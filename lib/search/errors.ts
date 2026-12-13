@@ -5,6 +5,7 @@ import { LocalizedError } from "@/lib/i18n/messages";
 export const SEARCH_ERROR_CODES = [
   "search_disabled",
   "search_unconfigured",
+  "search_endpoint_blocked",
   "channel_disabled",
   "search_unauthorized",
   "search_rate_limited",
@@ -32,6 +33,7 @@ const MESSAGE_KEYS: Record<SearchErrorCode, string> = {
   provider_rejected: "runtimeMessages.searchProviderRejected",
   provider_unavailable: "runtimeMessages.searchUnavailable",
   search_disabled: "runtimeMessages.searchDisabled",
+  search_endpoint_blocked: "runtimeMessages.searchEndpointBlocked",
   search_invalid_input: "runtimeMessages.searchInvalidInput",
   search_query_too_long: "runtimeMessages.searchQueryTooLong",
   search_rate_limited: "runtimeMessages.searchRateLimit",
@@ -41,24 +43,6 @@ const MESSAGE_KEYS: Record<SearchErrorCode, string> = {
   search_unconfigured: "runtimeMessages.searchUnconfigured",
   settings_unavailable: "runtimeMessages.searchSettingsUnavailable",
 };
-
-/**
- * Primary-channel failures that permit one fallback attempt when the fallback
- * is enabled, currently valid and time remains. Everything else is final.
- */
-const FALLBACK_ELIGIBLE_CODES: ReadonlySet<SearchErrorCode> = new Set([
-  "search_unconfigured",
-  "channel_disabled",
-  "credential_unavailable",
-  "search_timeout",
-  "provider_rate_limited",
-  "provider_auth_rejected",
-  "provider_unavailable",
-]);
-
-export function isFallbackEligible(code: SearchErrorCode): boolean {
-  return FALLBACK_ELIGIBLE_CODES.has(code);
-}
 
 /** Rejections caused by the request itself; no external request is made for them. */
 export function isSearchInputError(code: SearchErrorCode): boolean {

@@ -1,0 +1,35 @@
+{
+  "name": "pi-search-searchapi",
+  "version": "1.0.0",
+  "description": "Google (SearchApi) web search for piwork",
+  "homepage": "https://www.searchapi.io/",
+  "keywords": [
+    "pi-package",
+    "piwork-web-search"
+  ],
+  "pi": {
+    "extensions": []
+  },
+  "piwork": {
+    "webSearch": {
+      "name": "Google (SearchApi)",
+      "registrationUrl": "https://www.searchapi.io/",
+      "request": {
+        "method": "GET",
+        "endpoint": "https://www.searchapi.io/api/v1/search?engine=google",
+        "auth": "bearer",
+        "query": "q"
+      },
+      "response": {
+        "items": [
+          "organic_results"
+        ],
+        "title": "title",
+        "url": "link",
+        "snippet": [
+          "snippet"
+        ]
+      }
+    }
+  }
+}

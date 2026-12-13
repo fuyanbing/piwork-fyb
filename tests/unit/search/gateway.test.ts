@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SearchAdapterResult } from "../../../lib/search/adapters/types";
 import {
-  isFallbackEligible,
   isSearchError,
   SEARCH_ERROR_CODES,
   SearchError,
@@ -72,10 +71,7 @@ function setup(
 function withFallback(harness: SearchHarness, primaryValid = true) {
   harness.policy = {
     channels: [searchChannel(), searchChannel({ id: "tavily" })],
-    settings: searchSettings({
-      fallbackChannelId: "tavily",
-      fallbackEnabled: true,
-    }),
+    settings: searchSettings({}),
   };
   harness.credentials.add("tavily");
   if (!primaryValid) {
@@ -193,32 +189,15 @@ test("the primary serves, the model cannot pick a provider, and one metadata rec
   ]);
 });
 
-test("a locally invalid primary is one failed attempt without a request; the fallback then serves", async () => {
+test("a locally invalid selection never uses the saved legacy backup", async () => {
   const { gateway, harness } = setup();
   withFallback(harness, false);
-  const result = await gateway()({ query: "news" });
-  assert.equal(result.channel, "tavily");
+  const error = await rejection(() => gateway()({ query: "news" }));
+  assert.equal(error.code, "credential_unavailable");
   assert.equal(callsOf(harness, "deepseek"), 0);
-  assert.equal(callsOf(harness, "tavily"), 1);
-  assert.equal(
-    harness.policyReads,
-    2,
-    "the policy is re-read before the fallback"
-  );
-  assert.deepEqual(
-    harness.records.map((record) => [
-      record.attempt,
-      record.channelId,
-      record.status,
-      record.errorCode,
-      record.externalRequests,
-      record.durationMs,
-    ]),
-    [
-      [1, "deepseek", "failed", "credential_unavailable", 0, 0],
-      [2, "tavily", "passed", null, 1, 0],
-    ]
-  );
+  assert.equal(callsOf(harness, "tavily"), 0);
+  assert.equal(harness.policyReads, 1);
+  assert.deepEqual(harness.records, []);
 });
 
 test("when nothing can serve, the primary's reason is returned without admission or records", async () => {
@@ -228,7 +207,7 @@ test("when nothing can serve, the primary's reason is returned without admission
       searchChannel({ enabled: false }),
       searchChannel({ id: "tavily" }),
     ],
-    settings: searchSettings({ fallbackChannelId: "tavily" }),
+    settings: searchSettings(),
   };
   assert.equal(
     (await rejection(() => gateway()({ query: "news" }))).code,
@@ -236,10 +215,7 @@ test("when nothing can serve, the primary's reason is returned without admission
   );
   harness.policy = {
     channels: [searchChannel({ enabled: false })],
-    settings: searchSettings({
-      fallbackChannelId: "tavily",
-      fallbackEnabled: true,
-    }),
+    settings: searchSettings({}),
   };
   assert.equal(
     (await rejection(() => gateway()({ query: "news" }))).code,
@@ -254,22 +230,22 @@ test("when nothing can serve, the primary's reason is returned without admission
     (await rejection(() => gateway()({ query: "news" }))).code,
     "search_unconfigured"
   );
-  harness.accessReady.delete("pi-web-access-mcp");
+  harness.accessReady.delete("brave");
   harness.policy = {
     channels: [
       searchChannel({
-        id: "pi-web-access-mcp",
-        publicConfig: { provider: "tavily" },
+        id: "brave",
+        publicConfig: { provider: "brave" },
       }),
     ],
-    settings: searchSettings({ primaryChannelId: "pi-web-access-mcp" }),
+    settings: searchSettings({ primaryChannelId: "brave" }),
   };
   assert.equal(
     (await rejection(() => gateway()({ query: "news" }))).code,
     "search_unconfigured",
     "plugin access not ready is a configuration gap"
   );
-  assert.equal(callsOf(harness, "pi-web-access-mcp"), 0);
+  assert.equal(callsOf(harness, "brave"), 0);
   assert.deepEqual(harness.records, []);
 
   // None of the rejected calls consumed the user's per-minute budget: twenty
@@ -284,52 +260,29 @@ test("when nothing can serve, the primary's reason is returned without admission
   );
 });
 
-test("each failure class decides the fallback exactly as the design table says", async () => {
+test("provider errors are reported once even with a legacy backup configured", async () => {
   for (const code of SEARCH_ERROR_CODES) {
-    for (const fallbackEnabled of [false, true]) {
-      const { gateway, harness } = setup({
-        adapters: {
-          deepseek: fakeAdapter(new SearchError(code)),
-          tavily: fakeAdapter(TAVILY_EMPTY),
-        },
-        policy: {
-          channels: [searchChannel(), searchChannel({ id: "tavily" })],
-          settings: searchSettings({
-            fallbackChannelId: fallbackEnabled ? "tavily" : null,
-            fallbackEnabled,
-          }),
-        },
-      });
-      const run = gateway()({ query: "news" });
-      if (fallbackEnabled && isFallbackEligible(code)) {
-        assert.equal(
-          (await run).channel,
-          "tavily",
-          `${code} switches to the fallback`
-        );
-        assert.equal(callsOf(harness, "tavily"), 1);
-        assert.deepEqual(
-          harness.records.map((record) => [
-            record.channelId,
-            record.status,
-            record.errorCode,
-          ]),
-          [
-            ["deepseek", "failed", code],
-            ["tavily", "passed", null],
-          ]
-        );
-      } else {
-        assert.equal(
-          (await rejection(() => run)).code,
-          code,
-          `${code} is final`
-        );
-        assert.equal(callsOf(harness, "tavily"), 0, code);
-        assert.equal(harness.records.length, 1, code);
-      }
-      assert.equal(callsOf(harness, "deepseek"), 1);
-    }
+    const { gateway, harness } = setup({
+      adapters: {
+        deepseek: fakeAdapter(new SearchError(code)),
+        tavily: fakeAdapter(TAVILY_EMPTY),
+      },
+    });
+    withFallback(harness);
+    assert.equal(
+      (await rejection(() => gateway()({ query: "news" }))).code,
+      code
+    );
+    assert.equal(callsOf(harness, "deepseek"), 1);
+    assert.equal(callsOf(harness, "tavily"), 0);
+    assert.deepEqual(
+      harness.records.map((record) => [
+        record.attempt,
+        record.channelId,
+        record.errorCode,
+      ]),
+      [[1, "deepseek", code]]
+    );
   }
 });
 
@@ -355,86 +308,24 @@ test("an adapter's own errors are classified and their details are dropped", asy
   assert.deepEqual(error.params, {});
 });
 
-test("the fallback is re-checked before it starts", async () => {
-  const stoppedBy = async (
-    during: (harness: SearchHarness) => void,
-    what: string
-  ) => {
-    const { gateway, harness } = setup();
-    withFallback(harness);
-    harness.adapters.set(
-      "deepseek",
-      fakeAdapter(async () => {
-        during(harness);
-        throw new SearchError("provider_unavailable");
-      })
-    );
-    const error = await rejection(() => gateway()({ query: "news" }));
-    assert.equal(
-      error.code,
-      "provider_unavailable",
-      `${what}: the primary's failure is kept`
-    );
-    assert.equal(
-      callsOf(harness, "tavily"),
-      0,
-      `${what}: the fallback is not attempted`
-    );
-    assert.deepEqual(
-      harness.records.map((record) => record.channelId),
-      ["deepseek"],
-      `${what}: no fallback attempt is recorded`
-    );
-  };
-  await stoppedBy((harness) => {
-    harness.policy.settings = searchSettings({ enabled: false });
-  }, "switch turned off");
-  await stoppedBy((harness) => {
-    harness.policy.settings = searchSettings({
-      fallbackChannelId: "tavily",
-      fallbackEnabled: false,
-    });
-  }, "fallback turned off");
-  await stoppedBy((harness) => {
-    harness.policy.settings = searchSettings({
-      fallbackChannelId: "deepseek",
-      fallbackEnabled: true,
-    });
-  }, "fallback no longer this channel");
-  await stoppedBy((harness) => {
-    harness.credentials.delete("tavily");
-  }, "fallback lost its credential");
-  await stoppedBy((harness) => {
-    harness.policy.channels = harness.policy.channels.map((channel) =>
-      channel.id === "tavily" ? { ...channel, enabled: false } : channel
-    );
-  }, "fallback channel disabled");
-});
-
-test("the fallback attempt is recorded against the policy revision it was checked with", async () => {
-  const { gateway, harness } = setup();
-  withFallback(harness);
-  harness.adapters.set(
-    "deepseek",
-    fakeAdapter(async () => {
-      harness.policy.settings = {
-        ...searchSettings({
-          fallbackChannelId: "tavily",
-          fallbackEnabled: true,
-        }),
-        revision: 7,
-      };
-      throw new SearchError("search_timeout");
-    })
+test("a blocked endpoint is reported as such and no external request is recorded", async () => {
+  // The transport refuses the resolved address itself, before any socket is opened.
+  const { gateway, harness } = setup({
+    adapters: {
+      deepseek: fakeAdapter(async () => {
+        throw new SearchError("search_endpoint_blocked");
+      }),
+    },
+  });
+  const error = await rejection(() => gateway()({ query: "news" }));
+  assert.equal(error.code, "search_endpoint_blocked");
+  assert.equal(harness.records[0]?.errorCode, "search_endpoint_blocked");
+  assert.equal(
+    harness.records[0]?.externalRequests,
+    0,
+    "nothing was sent to the provider"
   );
-  await gateway()({ query: "news" });
-  assert.deepEqual(
-    harness.records.map((record) => [record.channelId, record.policyRevision]),
-    [
-      ["deepseek", 3],
-      ["tavily", 7],
-    ]
-  );
+  assert.equal(error.cause, undefined);
 });
 
 test("input errors are final: no request, no record, no fallback", async () => {
@@ -459,15 +350,13 @@ test("input errors are final: no request, no record, no fallback", async () => {
     policy: {
       channels: [
         searchChannel({
-          id: "pi-web-access-mcp",
+          id: "brave",
           publicConfig: { provider: "tavily" },
         }),
         searchChannel({ id: "tavily" }),
       ],
       settings: searchSettings({
-        fallbackChannelId: "tavily",
-        fallbackEnabled: true,
-        primaryChannelId: "pi-web-access-mcp",
+        primaryChannelId: "brave",
       }),
     },
   });
@@ -475,7 +364,7 @@ test("input errors are final: no request, no record, no fallback", async () => {
     plugin.gateway()({ query: ' ["a", "b"] ' })
   );
   assert.equal(bracketed.code, "search_invalid_input");
-  assert.equal(callsOf(plugin.harness, "pi-web-access-mcp"), 0);
+  assert.equal(callsOf(plugin.harness, "brave"), 0);
   assert.equal(callsOf(plugin.harness, "tavily"), 0);
   assert.deepEqual(plugin.harness.records, []);
 
@@ -495,10 +384,9 @@ test("input errors are final: no request, no record, no fallback", async () => {
   assert.deepEqual(long.harness.records, []);
 });
 
-test("the run budget is shared by every closure of the run; a fallback attempt is not a second unit", async () => {
+test("the run budget is shared by every closure of the run", async () => {
   const harness = createSearchHarness({ adapters: defaultAdapters() });
   resetSearchLimitsForTests();
-  withFallback(harness, false);
   const runId = crypto.randomUUID();
   // Every call creates a new gateway closure, as a bound tool would.
   const run = (lane: "lightweight" | "in-process", id = runId) =>
@@ -512,20 +400,20 @@ test("the run budget is shared by every closure of the run; a fallback attempt i
   for (let call = 0; call < 6; call += 1) {
     assert.equal(
       (await run("lightweight")({ query: "news" })).channel,
-      "tavily"
+      "deepseek"
     );
   }
   const seventh = await rejection(() => run("lightweight")({ query: "news" }));
   assert.equal(seventh.code, "search_run_limit");
   assert.deepEqual(seventh.params, { limit: 6 });
-  assert.equal(callsOf(harness, "tavily"), 6);
+  assert.equal(callsOf(harness, "deepseek"), 6);
 
   // A run of an execution shape gets the larger budget.
   const executionRun = crypto.randomUUID();
   for (let call = 0; call < 20; call += 1) {
     assert.equal(
       (await run("in-process", executionRun)({ query: "news" })).channel,
-      "tavily"
+      "deepseek"
     );
   }
   const twentyFirst = await rejection(() =>
@@ -539,24 +427,22 @@ test("the run budget is shared by every closure of the run; a fallback attempt i
   );
   assert.equal(
     (await run("lightweight", crypto.randomUUID())({ query: "news" })).channel,
-    "tavily"
+    "deepseek"
   );
 });
 
 test("admission is taken once per logical call and released exactly once", async () => {
   const { gateway, harness, scope } = setup();
-  withFallback(harness, false);
-  // A completed call that used the fallback.
   await gateway()({ query: "news" });
   let open!: () => void;
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
   harness.adapters.set(
-    "tavily",
+    "deepseek",
     fakeAdapter(async () => {
       await gate;
-      return TAVILY_EMPTY;
+      return DEEPSEEK_EMPTY;
     })
   );
   // A double release would leave the user's concurrency counter below zero
@@ -579,7 +465,7 @@ test("admission is taken once per logical call and released exactly once", async
   }
 });
 
-test("cancellation ends the call at once, also between primary and fallback", async () => {
+test("cancellation ends the call at once", async () => {
   const { gateway, harness } = setup();
   withFallback(harness);
   harness.adapters.set(
@@ -611,30 +497,6 @@ test("cancellation ends the call at once, also between primary and fallback", as
   assert.equal((await gateway()({ query: "news" })).channel, "deepseek");
 });
 
-test("a failed fallback is final and both attempts are recorded", async () => {
-  const { gateway, harness } = setup({
-    adapters: {
-      deepseek: fakeAdapter(new SearchError("provider_auth_rejected")),
-      tavily: fakeAdapter(new SearchError("provider_rate_limited")),
-    },
-  });
-  withFallback(harness);
-  const error = await rejection(() => gateway()({ query: "news" }));
-  assert.equal(error.code, "provider_rate_limited");
-  assert.deepEqual(
-    harness.records.map((record) => [
-      record.attempt,
-      record.channelId,
-      record.errorCode,
-      record.externalRequests,
-    ]),
-    [
-      [1, "deepseek", "provider_auth_rejected", 1],
-      [2, "tavily", "provider_rate_limited", 1],
-    ]
-  );
-});
-
 test("call records are best effort: losing them never affects the result", async () => {
   const { gateway, harness } = setup();
   harness.recordFailures = true;
@@ -660,10 +522,7 @@ test("an inconsistent policy never tries one channel twice, and a missing adapte
   });
   same.harness.policy = {
     channels: [searchChannel()],
-    settings: searchSettings({
-      fallbackChannelId: "deepseek",
-      fallbackEnabled: true,
-    }),
+    settings: searchSettings({}),
   };
   assert.equal(
     (await rejection(() => same.gateway()({ query: "news" }))).code,
@@ -675,40 +534,30 @@ test("an inconsistent policy never tries one channel twice, and a missing adapte
     adapters: { tavily: fakeAdapter(TAVILY_EMPTY) },
   });
   withFallback(missing.harness);
-  assert.equal((await missing.gateway()({ query: "news" })).channel, "tavily");
+  assert.equal(
+    (await rejection(() => missing.gateway()({ query: "news" }))).code,
+    "search_unconfigured"
+  );
   assert.deepEqual(
     missing.harness.records.map((record) => [
       record.channelId,
       record.errorCode,
       record.externalRequests,
     ]),
-    [
-      ["deepseek", "search_unconfigured", 0],
-      ["tavily", null, 1],
-    ]
+    [["deepseek", "search_unconfigured", 0]]
   );
 });
 
-test("without a selected primary the enabled fallback serves and the missing primary is recorded", async () => {
+test("without a selected service an old backup is ignored", async () => {
   const { gateway, harness } = setup();
   withFallback(harness);
   harness.policy.settings = searchSettings({
-    fallbackChannelId: "tavily",
-    fallbackEnabled: true,
     primaryChannelId: null,
   });
-  const result = await gateway()({ query: "news" });
-  assert.equal(result.channel, "tavily");
-  assert.deepEqual(
-    harness.records.map((record) => [
-      record.attempt,
-      record.channelId,
-      record.status,
-      record.errorCode,
-    ]),
-    [
-      [1, null, "failed", "search_unconfigured"],
-      [2, "tavily", "passed", null],
-    ]
+  assert.equal(
+    (await rejection(() => gateway()({ query: "news" }))).code,
+    "search_unconfigured"
   );
+  assert.equal(callsOf(harness, "tavily"), 0);
+  assert.deepEqual(harness.records, []);
 });

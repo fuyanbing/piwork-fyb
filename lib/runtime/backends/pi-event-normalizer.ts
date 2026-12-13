@@ -2,7 +2,7 @@ import type {
   AgentSessionEvent,
   JsonAgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
-import { searchSources } from "../../search/protocol";
+import { searchSources, WEB_SEARCH_TOOL } from "../../search/protocol";
 import type { RuntimeEvent } from "../protocol";
 import { completedModel } from "./model-identity";
 import { normalizeUsage } from "./usage";
@@ -127,27 +127,32 @@ export class PiEventNormalizer {
             type: "tool.started",
           },
         ];
-      case "tool_execution_end":
+      case "tool_execution_end": {
+        const isSearch = event.toolName === WEB_SEARCH_TOOL;
+        const sources =
+          isSearch && !event.isError
+            ? searchSources(event.toolName, event.result)
+            : [];
         return [
           {
             isError: event.isError,
+            ...(isSearch ? { search: { sourceCount: sources.length } } : {}),
             toolCallId: event.toolCallId,
             toolName: event.toolName,
             type: "tool.completed",
           },
-          ...(event.isError
-            ? []
-            : searchSources(event.toolName, event.result).map(
-                (source, index): RuntimeEvent => ({
-                  publishedAt: source.publishedAt,
-                  snippet: source.snippet,
-                  sourceId: `${event.toolCallId}-source-${index}`,
-                  title: source.title,
-                  type: "source.created",
-                  url: source.url,
-                })
-              )),
+          ...sources.map(
+            (source, index): RuntimeEvent => ({
+              publishedAt: source.publishedAt,
+              snippet: source.snippet,
+              sourceId: `${event.toolCallId}-source-${index}`,
+              title: source.title,
+              type: "source.created",
+              url: source.url,
+            })
+          ),
         ];
+      }
       case "queue_update":
         return [
           {

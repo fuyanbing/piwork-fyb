@@ -71,8 +71,6 @@ export function pluginInstallation(
 
 export type SearchSettingsFixture = {
   enabled: boolean;
-  fallbackChannelId: SearchAdapterType | null;
-  fallbackEnabled: boolean;
   primaryChannelId: SearchAdapterType | null;
   revision: number;
 };
@@ -82,8 +80,6 @@ export function searchSettings(
 ): SearchSettingsFixture {
   return {
     enabled: true,
-    fallbackChannelId: null,
-    fallbackEnabled: false,
     primaryChannelId: "deepseek",
     revision: 3,
     ...overrides,
@@ -167,7 +163,7 @@ export function createSearchHarness(
     settings: searchSettings(),
   };
   const harness: SearchHarness = {
-    accessReady: new Set(["pi-web-access-mcp"]),
+    accessReady: new Set(["deepseek", "tavily", "brave", "exa"]),
     adapters,
     clock: 1_000_000,
     credentials: new Set(policy.channels.map((channel) => channel.id)),
@@ -180,6 +176,18 @@ export function createSearchHarness(
         harness.policyReads += 1;
         return structuredClone(harness.policy);
       },
+      loadServices: async () =>
+        Object.fromEntries(
+          ["deepseek", "tavily", "brave", "exa"].map((id) => [
+            id,
+            {
+              adapter: adapters.get(id) ?? fakeAdapter(EMPTY_RESULT),
+              modelCredential: false,
+              name: id,
+              registrationUrl: "https://pi.dev/",
+            },
+          ])
+        ),
       now: () => harness.clock,
       record: async (rows) => {
         if (harness.recordFailures) {
@@ -204,11 +212,7 @@ export function createSearchHarness(
 /** Fakes that mirror the capability declarations of the real adapters. */
 export function defaultAdapters(): Record<string, FakeAdapter> {
   return {
-    deepseek: fakeAdapter(
-      { ...EMPTY_RESULT, provider: "deepseek" },
-      { maxQueryLength: 128, recency: "approximate" }
-    ),
-    "pi-web-access-mcp": fakeAdapter(
+    brave: fakeAdapter(
       { ...EMPTY_RESULT, provider: "tavily" },
       {
         expandsBracketedQuery: true,
@@ -217,6 +221,10 @@ export function defaultAdapters(): Record<string, FakeAdapter> {
         recency: "strict",
         timeoutMs: 30_000,
       }
+    ),
+    deepseek: fakeAdapter(
+      { ...EMPTY_RESULT, provider: "deepseek" },
+      { maxQueryLength: 128, recency: "approximate" }
     ),
     tavily: fakeAdapter({ ...EMPTY_RESULT, provider: "tavily" }),
   };

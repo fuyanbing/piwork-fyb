@@ -37,7 +37,7 @@
 - ⏰ **Scheduled tasks** — cron-style recurring agent tasks with run history
 - 🤝 **Chat collaboration** — share chats with teammates, live presence and typing indicators
 - 🏢 **Organization management** — members, departments, and roles with per-role model permissions and token quotas
-- 🔍 **Optional web search** — web search configured in one place: direct [DeepSeek](https://platform.deepseek.com) and [Tavily](https://tavily.com) channels, or [pi-web-access](https://github.com/nicobailon/pi-web-access) as a managed channel, with a fallback channel and connection tests
+- 🔍 **Optional web search** — Five providers are built in, and more can be added by uploading a Pi search plugin. Supports dedicated credentials, connection tests and source links.
 - 🌐 **Internationalization** — English and Simplified Chinese UI
 
 <p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
@@ -144,18 +144,21 @@ PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dis
 
 ### Web search (optional)
 
-Configure the switch, the primary and fallback channels and each channel's credential under **Admin → General settings → Web search**. The first release ships three channels: DeepSeek, Tavily and Pi Web Access. Credentials are stored encrypted in the database and never enter a sandbox; changes apply to new sessions without a restart. Lightweight, execution and sandbox sessions and scheduled tasks all share this one configuration. Search stays off until it is configured.
+Web search is managed in one place: **Tools → Pi packages → Web search**. DeepSeek, Tavily, Brave, Exa and Google (SearchApi) ship with piwork: choose **Configure search**, enter the API key, then enable the service or switch to it. No service is enabled by default. Credentials are encrypted in the database and stay on the host. Chat, sandbox sessions and scheduled tasks share this configuration. Search stays off until a service is enabled.
 
-When upgrading from the old environment variables, run the database migration first, then `pnpm search:migrate` to see the migration plan (read-only, no keys printed) and `pnpm search:migrate --apply` to save it. An existing configuration is never overwritten. `PIWORK_WEB_SEARCH_ENABLED`, `PIWORK_SEARCH_PROVIDER`, `PIWORK_WEB_SEARCH_PACKAGES`, `PIWORK_WEB_ACCESS_PASS_ENV` and `TAVILY_API_KEY` are no longer read at runtime.
+To add another provider, choose **Upload search plugin** on the same tab and upload its Pi search plugin package; no piwork release is needed. See the [package example](plugins/pi-search-searchapi/package.json).
+
 
 ### Testing
 
 ```bash
-pnpm exec tsc --noEmit   # type check
-pnpm test:unit           # unit tests
-pnpm test:runtime        # runtime tests
-pnpm test:search         # web search: gateway, admin API and channel adapters
-pnpm test:runtime:db     # DB tests (needs local PostgreSQL)
+pnpm exec tsc --noEmit        # type check
+pnpm test:unit                # unit tests
+pnpm test:runtime             # runtime tests
+pnpm test:search              # web search: gateway, protocol and the package adapter
+pnpm test:search:settings     # web search: admin domain and search packages
+pnpm test:search:settings:db  # web search settings against PostgreSQL (needs a local database)
+pnpm test:runtime:db          # DB tests (needs local PostgreSQL)
 pnpm test                # Playwright E2E
 pnpm check               # lint (Biome via Ultracite)
 ```

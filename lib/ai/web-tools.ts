@@ -1,5 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
+
 import { type SearchResponse, WEB_SEARCH_TOOL } from "../search/protocol";
 
 export const webSearchPrompt =
@@ -22,7 +23,7 @@ export function webSearchResultText(response: SearchResponse): string {
       "This search channel does not support time filtering; the requested recency was not applied."
     );
   }
-  if (response.channel === "pi-web-access-mcp") {
+  if (response.hasPublishedDates === false) {
     notes.push(
       "Publication dates are not available from this search channel. Say that a date is unknown instead of guessing."
     );

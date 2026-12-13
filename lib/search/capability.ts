@@ -5,6 +5,7 @@ import type { SearchPolicySnapshot } from "@/lib/db/search-settings-queries";
 import type { SearchGatewayDeps } from "./gateway";
 import { resolveSearchChannels } from "./gateway";
 import { evaluateSearchCapability, type SearchChannelState } from "./policy";
+import { searchServices } from "./registry";
 import { productionSearchDeps } from "./runtime";
 
 /**
@@ -16,10 +17,8 @@ import { productionSearchDeps } from "./runtime";
 export type SearchCapabilityStatus =
   /** No policy or the switch is off. */
   | "disabled"
-  /** The primary serves. */
+  /** The selected service can serve. */
   | "ready"
-  /** The fallback serves because the primary is not valid. */
-  | "degraded"
   /** Switched on but nothing can serve. */
   | "unconfigured"
   /** The policy could not be read. */
@@ -36,7 +35,11 @@ export type SearchCapabilityView = {
 
 type CapabilityDeps = Pick<
   SearchGatewayDeps,
-  "accessReady" | "loadPluginRefs" | "loadPolicy" | "resolveCredential"
+  | "loadServices"
+  | "accessReady"
+  | "loadPluginRefs"
+  | "loadPolicy"
+  | "resolveCredential"
 >;
 
 function unavailableView(): SearchCapabilityView {
@@ -57,9 +60,7 @@ function toView(
   const capability = evaluateSearchCapability(policy.settings, channels);
   const status: SearchCapabilityStatus = policy.settings?.enabled
     ? capability.capable
-      ? capability.primaryValid
-        ? "ready"
-        : "degraded"
+      ? "ready"
       : "unconfigured"
     : "disabled";
   return { capable: capability.capable, channels, policy, status };
@@ -73,7 +74,14 @@ export async function loadSearchCapability(
   deps: CapabilityDeps = productionSearchDeps()
 ): Promise<SearchCapabilityView> {
   const policy = await deps.loadPolicy();
-  return toView(policy, await resolveSearchChannels(deps, policy.channels));
+  const services = await searchServices(
+    deps,
+    policy.channels.map((row) => row.id)
+  );
+  return toView(
+    policy,
+    await resolveSearchChannels(deps, policy.channels, services)
+  );
 }
 
 /** Request-path variant: a failed read means "not capable" and never throws. */

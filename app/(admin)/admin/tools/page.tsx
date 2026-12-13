@@ -47,7 +47,7 @@ async function McpView() {
 }
 
 /** Pi 插件管理视图(仅管理后台,requireAdminRole 已在页面入口校验) */
-async function PiPluginsView() {
+async function PiPluginsView({ searchOnly }: { searchOnly: boolean }) {
   const records = await listPiPackages();
   const packages = records.map((record) => ({
     id: record.id,
@@ -58,14 +58,14 @@ async function PiPluginsView() {
     system: record.system,
     version: record.version,
   }));
-  return <PiPackagesPage initialPackages={packages} />;
+  return <PiPackagesPage initialPackages={packages} searchOnly={searchOnly} />;
 }
 
 /** 工具管理:MCP 服务(默认)与 Pi 插件(`?view=pi-plugins`)两个视图 */
 export default async function ToolsAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{ capability?: string; view?: string | string[] }>;
 }) {
   const session = await requireAdminRole();
   if (!session) {
@@ -75,7 +75,7 @@ export default async function ToolsAdminPage({
   const params = await searchParams;
   const view = Array.isArray(params.view) ? params.view[0] : params.view;
   if (view === "pi-plugins") {
-    return <PiPluginsView />;
+    return <PiPluginsView searchOnly={params.capability === "web-search"} />;
   }
   return <McpView />;
 }

@@ -1,5 +1,8 @@
-// Isolated UI contract: no real identity, database, provider or global settings mutation.
-// Set PIWORK_SEARCH_SETTINGS_SCREENSHOT_DIR to keep pictures of the page at key steps.
+// Isolated UI contract of web search on the Pi packages page: no real identity,
+// database, provider or global settings mutation. The service that ships with
+// piwork is configured, enabled, tested, switched and turned off on this page,
+// and a further provider is added by uploading its plugin.
+// Set PIWORK_SEARCH_SETTINGS_SCREENSHOT_DIR to keep pictures at key steps.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -9,22 +12,46 @@ import { chromium, expect, type Page } from "@playwright/test";
 import tailwindcss from "@tailwindcss/postcss";
 import { build } from "esbuild";
 import postcss from "postcss";
+import {
+  SEARCHAPI,
+  SEARCHAPI_PACKAGE,
+  TAVILY,
+  TAVILY_PACKAGE,
+} from "../support/search-packages-fixtures";
 
 const SECRET = "sk-ui-secret-not-for-the-dom";
-const capabilities = {
-  expandsBracketedQuery: false,
-  hasPublishedDates: true,
-  internalRetry: "none",
-  maxExternalRequests: 1,
-  maxQueryLength: 500,
-  recency: "strict",
-  timeoutMs: 12_000,
+const PACKAGES = {
+  [SEARCHAPI]: SEARCHAPI_PACKAGE,
+  [TAVILY]: TAVILY_PACKAGE,
 };
 
-function channel(id: string, overrides: Record<string, unknown> = {}) {
+const CAPABILITIES = {
+  searchapi: {
+    expandsBracketedQuery: false,
+    hasPublishedDates: false,
+    internalRetry: "none",
+    maxExternalRequests: 1,
+    maxQueryLength: 500,
+    recency: "unsupported",
+    timeoutMs: 12_000,
+  },
+  tavily: {
+    expandsBracketedQuery: false,
+    hasPublishedDates: true,
+    internalRetry: "none",
+    maxExternalRequests: 1,
+    maxQueryLength: 500,
+    recency: "strict",
+    timeoutMs: 12_000,
+  },
+};
+
+/** One installed search service as the settings endpoint reports it. */
+function service(id: string, overrides: Record<string, unknown> = {}) {
+  const tavily = id === TAVILY;
   return {
     access: "ready",
-    capabilities,
+    capabilities: tavily ? CAPABILITIES.tavily : CAPABILITIES.searchapi,
     credential: { ref: null, source: "dedicated", status: "missing" },
     diagnostic: {
       durationMs: null,
@@ -32,78 +59,41 @@ function channel(id: string, overrides: Record<string, unknown> = {}) {
       status: "untested",
       testedAt: null,
     },
-    enabled: false,
+    enabled: true,
     id,
-    providers: [],
+    modelCredential: false,
+    name: tavily ? "Tavily" : "Google (SearchApi)",
+    piPackage: {
+      host: tavily ? "api.tavily.com" : "www.searchapi.io",
+      id: `package-${id}`,
+    },
     publicConfig: {},
-    reason: "channel_disabled",
+    reason: "credential_unavailable",
+    registrationUrl: tavily
+      ? "https://app.tavily.com/"
+      : "https://www.searchapi.io/",
     revision: 0,
     valid: false,
     ...overrides,
   };
 }
 
-/** Never saved: every channel at its defaults and the migration hint shown. */
-const EMPTY_VIEW = {
-  channels: [
-    channel("deepseek"),
-    channel("tavily"),
-    channel("pi-web-access-mcp", {
-      access: "incomplete",
-      // Results of the plugin channel are text only: no publication dates.
-      capabilities: { ...capabilities, hasPublishedDates: false },
-      providers: ["brave", "deepseek", "exa", "tavily"],
-    }),
-  ],
-  credentialRefs: [],
-  policy: null,
-  revision: 0,
-  status: "disabled",
-  updatedAt: null,
-};
-
-const SAVED_ROW = channel("deepseek", {
+/** The same service after its key was saved. */
+const configured = () => ({
   credential: { ref: null, source: "dedicated", status: "configured" },
-  enabled: true,
   reason: null,
   revision: 1,
   valid: true,
 });
 
-const READY_VIEW = {
-  channels: [SAVED_ROW, EMPTY_VIEW.channels[1], EMPTY_VIEW.channels[2]],
+/** Before the first save: the built-in service is listed, with no key and search off. */
+const BUILTIN_VIEW = {
+  channels: [service(SEARCHAPI)],
   credentialRefs: [],
-  policy: {
-    enabled: true,
-    fallbackChannelId: null,
-    fallbackEnabled: false,
-    primaryChannelId: "deepseek",
-  },
-  revision: 1,
-  status: "ready",
-  updatedAt: "2026-12-06T08:00:00.000Z",
-};
-
-/** Another administrator enabled the fallback while this page was open. */
-const MOVED_ON_VIEW = {
-  ...READY_VIEW,
-  channels: [
-    SAVED_ROW,
-    channel("tavily", {
-      credential: { ref: null, source: "dedicated", status: "configured" },
-      enabled: true,
-      reason: null,
-      revision: 1,
-      valid: true,
-    }),
-    READY_VIEW.channels[2],
-  ],
-  policy: {
-    ...READY_VIEW.policy,
-    fallbackChannelId: "tavily",
-    fallbackEnabled: true,
-  },
-  revision: 2,
+  policy: null,
+  revision: 0,
+  status: "disabled",
+  updatedAt: null,
 };
 
 const dir = await mkdtemp(join(tmpdir(), "search-settings-ui-"));
@@ -125,10 +115,10 @@ const server = createServer(async (request, response) => {
   response.end(await readFile(join(dir, file)));
 });
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
-let view: unknown = EMPTY_VIEW;
+let view: unknown = BUILTIN_VIEW;
 let loadFails = 1;
 const patches: unknown[] = [];
-let patchStatus = 503;
+let patchStatus = 200;
 let testStatus = 200;
 let testResult: unknown = {
   applied: true,
@@ -139,6 +129,10 @@ let testResult: unknown = {
   status: "failed",
 };
 let tests = 0;
+let uploadStatus = 400;
+/** What reached the upload endpoint: the browser does not read the package. */
+const uploads: { contentType: string; name: string }[] = [];
+const installed = new Set<string>([SEARCHAPI]);
 /** Optional pictures for reviewing the layout; off unless a directory is given. */
 const shots = process.env.PIWORK_SEARCH_SETTINGS_SCREENSHOT_DIR;
 const shoot = async (target: Page, name: string) => {
@@ -161,6 +155,20 @@ try {
     jsx: "automatic",
     outfile: join(dir, "preview.js"),
     platform: "browser",
+    plugins: [
+      {
+        name: "mock-next-router",
+        setup(plugin) {
+          plugin.onResolve({ filter: /^next\/navigation$/ }, () => ({
+            namespace: "test",
+            path: "router",
+          }));
+          plugin.onLoad({ filter: /.*/, namespace: "test" }, () => ({
+            contents: "export const useRouter = () => ({})",
+          }));
+        },
+      },
+    ],
   });
   const css = await postcss([tailwindcss()]).process(
     await readFile("app/globals.css", "utf8"),
@@ -238,223 +246,357 @@ try {
     }
     await route.fulfill({ json: view });
   });
-
-  const row = (id: string) => `#search-channel-${id}`;
-  const save = page.locator("#search-save");
-  const testButton = page.locator(`${row("deepseek")}-test`);
-  /** Opens a channel's panel unless it is open already. */
-  const expand = async (id: string) => {
-    const toggle = page.locator(`${row(id)}-configure`);
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-      await toggle.click();
+  await page.route("**/api/admin/pi-packages/catalog?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0 } })
+  );
+  await page.route("**/api/admin/pi-packages", async (route) => {
+    await route.fulfill({
+      json: {
+        packages: [...installed].map(
+          (id) => PACKAGES[id as keyof typeof PACKAGES]
+        ),
+      },
+    });
+  });
+  // Registered after the list, so the more specific upload route wins.
+  await page.route("**/api/admin/pi-packages/upload", async (route) => {
+    assert.equal(route.request().method(), "POST");
+    const body = (route.request().postDataBuffer() ?? Buffer.alloc(0)).toString(
+      "latin1"
+    );
+    uploads.push({
+      contentType: route.request().headers()["content-type"] ?? "",
+      name: /filename="([^"]+)"/.exec(body)?.[1] ?? "",
+    });
+    if (uploadStatus !== 200) {
+      await route.fulfill({
+        json: {
+          error: "搜索插件只能包含接口声明，不能包含扩展、技能、提示词或主题",
+        },
+        status: uploadStatus,
+      });
+      return;
     }
-    await expect(page.locator(`${row(id)}-panel`)).toBeVisible();
-  };
-
-  // Loading: a failed read is reported and can be retried.
-  await page.goto(`http://127.0.0.1:${address.port}`);
-  await expect(page.getByRole("alert")).toContainText("无法读取搜索设置");
-  await page.getByRole("button", { exact: true, name: "重试" }).click();
-  await expect(page.getByRole("heading", { name: "联网搜索" })).toBeVisible();
-  await expect(page.getByText("已关闭", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("search-summary")).toHaveText(
-    "尚未保存过配置。"
-  );
-  // Nothing is saved yet: the migration hint is shown and nothing can be tested.
-  await expect(page.getByText(/pnpm search:migrate/)).toBeVisible();
-  await expect(testButton).toBeDisabled();
-  await expect(
-    page.getByText("请先保存该通道的更改，再测试连接。")
-  ).toHaveCount(3);
-  await expect(save).toBeDisabled();
-
-  // First configuration: switch, the channel and its switch, the primary
-  // channel and a dedicated key.
-  await page.getByRole("switch", { name: "搜索总开关" }).click();
-  await page.getByRole("switch", { exact: true, name: "启用" }).first().click();
-  await page.getByLabel("主通道", { exact: true }).selectOption("deepseek");
-  await expand("deepseek");
-  const key = page.locator(`${row("deepseek")}-key`);
-  await expect(key).toHaveAttribute("type", "password");
-  await expect(key).toHaveAttribute("placeholder", "输入该通道的 API Key");
-  await key.fill(SECRET);
-  await expect(page.getByText("有尚未保存的更改。")).toBeVisible();
-  await expect(save).toBeEnabled();
-  // The secret is what the admin typed; the page never shows it as text.
-  assert.equal(await page.getByText(SECRET).count(), 0);
-
-  // Saving fails first: the input is kept and nothing is claimed as saved.
-  patchStatus = 503;
-  await save.click();
-  await expect(page.getByRole("alert")).toContainText("保存失败");
-  await expect(key).toHaveValue(SECRET);
-  assert.equal(patches.length, 1);
-
-  // The second save succeeds and the page shows the view the server returned.
-  patchStatus = 200;
-  view = READY_VIEW;
-  await save.click();
-  await expect(page.getByText("已就绪", { exact: true })).toBeVisible();
-  await expect(save).toBeDisabled();
-  await expect(key).toHaveValue("");
-  await expect(key).toHaveAttribute("placeholder", "留空表示保留已保存的凭据");
-  await expect(page.getByText(/pnpm search:migrate/)).toHaveCount(0);
-  await expect(testButton).toBeEnabled();
-  await expect(
-    page.getByText("请先保存该通道的更改，再测试连接。")
-  ).toHaveCount(0);
-  await expect(page.getByTestId("search-summary")).toContainText(
-    "主通道 DeepSeek"
-  );
-  // One request: the policy, every channel, the key only as a replacement.
-  assert.equal(patches.length, 2);
-  const [request] = patches;
-  assert.deepEqual(request, {
-    channels: [
-      {
-        credential: { action: "replace", apiKey: SECRET },
-        credentialRef: null,
-        credentialSource: "dedicated",
-        enabled: true,
-        id: "deepseek",
-        publicConfig: {},
-      },
-      {
-        credential: { action: "keep" },
-        credentialRef: null,
-        credentialSource: "dedicated",
-        enabled: false,
-        id: "tavily",
-        publicConfig: {},
-      },
-      {
-        credential: { action: "keep" },
-        credentialRef: null,
-        credentialSource: "dedicated",
-        enabled: false,
-        id: "pi-web-access-mcp",
-        publicConfig: {},
-      },
-    ],
-    expectedRevision: 0,
-    settings: {
-      enabled: true,
-      fallbackChannelId: null,
-      fallbackEnabled: false,
-      primaryChannelId: "deepseek",
-    },
+    installed.add(TAVILY);
+    // An upload adds an unconfigured service; the saved policy stays.
+    const current = view as { channels: unknown[] };
+    view = { ...current, channels: [...current.channels, service(TAVILY)] };
+    await route.fulfill({ json: TAVILY_PACKAGE });
   });
 
-  await expand("deepseek");
-  await shoot(page, "desktop-light");
+  const dialog = page.getByTestId("search-service-dialog");
+  const outcome = dialog.getByTestId("search-test-outcome");
+  const overview = page.getByTestId("search-overview");
+  const hint = page.getByTestId("search-overview-hint");
+  const uploadDialog = page.getByTestId("search-upload-dialog");
+  const uploadInput = page.getByTestId("search-upload-input");
+  const uploadConfirm = page.getByTestId("search-upload-confirm");
+  // Found by id: while a dialog is open the rest of the page is aria-hidden.
+  const toggle = page.locator("#search-enabled");
+  const stateOf = (id: string) =>
+    page.getByTestId(`search-service-state-${id}`);
+  const configure = (id: string) => page.getByTestId(`search-configure-${id}`);
+  const keyOf = (id: string) => page.locator(`#search-channel-${id}-key`);
+  const registration = dialog.getByRole("link", {
+    name: /注册.*并获取 API Key/,
+  });
+  const uninstallButtons = () =>
+    page.getByRole("button", { exact: true, name: "卸载" });
+  /** A file as a chooser hands it over; the browser never opens the package. */
+  const pluginFile = (name: string, mimeType = "application/zip") => ({
+    buffer: Buffer.from("PK\u0003\u0004the server reads this"),
+    mimeType,
+    name,
+  });
 
-  // The diagnostic: a failure is reported with its class, never a provider body.
-  await testButton.click();
-  await expect(page.getByRole("status")).toHaveText(
-    "本次测试失败（供应商拒绝了凭据），耗时 1200 毫秒。"
+  // A failed read is reported where the switch lives, and a retry recovers.
+  await page.goto(`http://127.0.0.1:${address.port}`);
+  await expect(overview.getByRole("alert")).toContainText("无法读取搜索设置");
+  await expect(page.getByRole("switch", { name: "联网搜索" })).toBeDisabled();
+  await page.getByRole("button", { exact: true, name: "重试" }).click();
+  // The service that ships with piwork is listed before anything is installed.
+  await expect(hint).toHaveText("已关闭。已保存的服务和凭据会保留。");
+  await expect(page.getByRole("heading", { name: "搜索服务" })).toBeVisible();
+  await expect(
+    page.getByTestId(`search-service-builtin-${SEARCHAPI}`)
+  ).toHaveText("内置");
+  await expect(stateOf(SEARCHAPI)).toHaveText("待配置");
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+  await expect(uninstallButtons()).toHaveCount(0);
+  await expect(page.getByText("尚未安装搜索服务")).toHaveCount(0);
+  await shoot(page, "builtin");
+
+  // Its credential dialog opens where the service is listed.
+  const key = keyOf(SEARCHAPI);
+  await configure(SEARCHAPI).click();
+  await expect(
+    dialog.getByRole("heading", { name: "配置 Google (SearchApi)" })
+  ).toBeVisible();
+  await expect(dialog).toContainText(
+    "搜索词和此服务的 API Key 将发送至 www.searchapi.io"
+  );
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute("type", "password");
+  await expect(key).toHaveAttribute("autocomplete", "new-password");
+  await expect(dialog.getByRole("button", { name: "测试连接" })).toHaveCount(0);
+  await expect(stateOf(SEARCHAPI)).toHaveText("待配置");
+  await expect(toggle).not.toBeChecked();
+  assert.equal(patches.length, 0, "opening the dialog changes no policy");
+  await shoot(page, "builtin-configure");
+
+  // The key is typed once, never rendered as text, and enables the service.
+  await key.fill(SECRET);
+  await expect(page.getByText(SECRET)).toHaveCount(0);
+  view = {
+    channels: [service(SEARCHAPI, configured())],
+    credentialRefs: [],
+    policy: { enabled: true, primaryChannelId: SEARCHAPI },
+    revision: 1,
+    status: "ready",
+    updatedAt: null,
+  };
+  await dialog.getByTestId("search-save-enable").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(stateOf(SEARCHAPI)).toHaveText("使用中");
+  await expect(hint).toHaveText("已开启，当前使用 Google (SearchApi)。");
+  await expect(toggle).toBeChecked();
+  await expect(page.getByText(SECRET)).toHaveCount(0);
+  assert.deepEqual(patches, [
+    {
+      channels: [
+        {
+          credential: { action: "replace", apiKey: SECRET },
+          credentialRef: null,
+          credentialSource: "dedicated",
+          enabled: true,
+          id: SEARCHAPI,
+          publicConfig: {},
+        },
+      ],
+      expectedRevision: 0,
+      settings: { enabled: true, primaryChannelId: SEARCHAPI },
+    },
+  ]);
+
+  // A further provider is added by uploading its plugin, with nothing to
+  // install from a catalog.
+  await expect(
+    page.getByRole("button", { exact: true, name: "安装" })
+  ).toHaveCount(0);
+  await page.getByTestId("search-upload-open").click();
+  await expect(uploadDialog).toBeVisible();
+  await expect(uploadDialog).toContainText("包内只能有接口声明");
+  await expect(uploadConfirm).toBeDisabled();
+  await uploadInput.setInputFiles(
+    pluginFile("pi-search-tavily.txt", "text/plain")
+  );
+  // Only a ZIP is taken; anything else is dropped with a message.
+  await expect(page.getByText("请选择 .zip 格式的插件包")).toBeVisible();
+  await expect(uploadConfirm).toBeDisabled();
+  await uploadInput.setInputFiles(pluginFile("pi-search-tavily.zip"));
+  await expect(page.getByTestId("search-upload-file")).toHaveText(
+    "pi-search-tavily.zip"
+  );
+  await shoot(page, "upload");
+  await uploadConfirm.click();
+  // The server's reason is shown, and the choice is kept for another try.
+  await expect(page.getByText("搜索插件只能包含接口声明")).toBeVisible();
+  await expect(uploadDialog).toBeVisible();
+  await expect(page.getByTestId("search-upload-file")).toHaveText(
+    "pi-search-tavily.zip"
+  );
+  uploadStatus = 200;
+  await uploadConfirm.click();
+  await expect(uploadDialog).toHaveCount(0);
+  await expect(page.getByText("已添加 Tavily，请填写 API Key。")).toBeVisible();
+  // Each try sent the chosen file as a form, never as JSON.
+  assert.deepEqual(
+    uploads.map((upload) => upload.name),
+    ["pi-search-tavily.zip", "pi-search-tavily.zip"]
+  );
+  for (const { contentType } of uploads) {
+    assert.match(contentType, /^multipart\/form-data; boundary=/);
+  }
+
+  // The second service offers to replace the first one, and refuses to be
+  // enabled without a usable key.
+  await expect(
+    dialog.getByRole("heading", { name: "配置 Tavily" })
+  ).toBeVisible();
+  await expect(dialog.getByTestId("search-save-enable")).toHaveText(
+    "切换到此服务"
+  );
+  await expect(stateOf(TAVILY)).toHaveText("待配置");
+  await expect(stateOf(SEARCHAPI)).toHaveText("使用中");
+  await dialog.getByTestId("search-save-enable").click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "请先配置有效的搜索凭据"
+  );
+  assert.equal(patches.length, 1);
+
+  // Rejected saves keep the typed key; only a reload drops it.
+  const tavilyKey = keyOf(TAVILY);
+  await tavilyKey.fill("tavily-key");
+  patchStatus = 503;
+  await page.locator("#search-save").click();
+  await expect(dialog.getByRole("alert")).toContainText("保存失败");
+  await expect(tavilyKey).toHaveValue("tavily-key");
+  patchStatus = 400;
+  await page.locator("#search-save").click();
+  await expect(dialog.getByRole("alert")).toContainText("没有可用的搜索服务");
+  await expect(tavilyKey).toHaveValue("tavily-key");
+  patchStatus = 409;
+  await page.locator("#search-save").click();
+  await expect(dialog.getByRole("alert")).toContainText("配置已被其他人修改");
+  await expect(tavilyKey).toHaveValue("tavily-key");
+  await dialog.getByRole("button", { exact: true, name: "重新加载" }).click();
+  await expect(tavilyKey).toHaveValue("");
+  assert.equal(patches.length, 4);
+
+  // A successful save and a failed test are separate outcomes.
+  patchStatus = 200;
+  view = {
+    channels: [service(SEARCHAPI, configured()), service(TAVILY, configured())],
+    credentialRefs: [],
+    policy: { enabled: true, primaryChannelId: SEARCHAPI },
+    revision: 2,
+    status: "ready",
+    updatedAt: null,
+  };
+  await tavilyKey.fill("tavily-key");
+  await dialog.getByTestId("search-save-test").click();
+  await expect(outcome).toContainText("配置已保存；本次测试失败");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(tavilyKey).toHaveValue("");
+  await expect(dialog.getByTestId("search-service-status")).toContainText(
+    "最近测试失败：供应商拒绝了凭据"
   );
   assert.equal(tests, 1);
+
+  const testButton = dialog.getByTestId("search-service-test");
   testStatus = 409;
   await testButton.click();
-  await expect(page.getByRole("status")).toHaveText(
-    "该通道的配置已变更，请重新加载后再测试。"
-  );
+  await expect(outcome).toContainText("服务配置已变更");
   testStatus = 429;
   await testButton.click();
-  await expect(page.getByRole("status")).toHaveText(/测试过于频繁/);
-  assert.equal(tests, 3);
-
-  // A passing test that arrived after a change is not presented as current.
+  await expect(outcome).toContainText("测试过于频繁");
   testStatus = 200;
+  // A request the host refused to send is not reported as a provider outage.
+  testResult = {
+    ...(testResult as object),
+    durationMs: 8,
+    errorCode: "search_endpoint_blocked",
+  };
+  await testButton.click();
+  await expect(outcome).toContainText("接口域名解析到了非公网地址，请求未发出");
+  await expect(outcome).not.toContainText("供应商服务不可用");
   testResult = {
     applied: false,
     channelRevision: 1,
-    durationMs: 900,
+    durationMs: 800,
     errorCode: null,
-    provider: "deepseek",
+    provider: "tavily",
     status: "passed",
   };
   await testButton.click();
-  await expect(page.getByRole("status")).toContainText("本次结果未记录");
+  await expect(outcome).toContainText("本次结果未记录");
+  testResult = { ...(testResult as object), applied: true };
+  await testButton.click();
+  await expect(outcome).toContainText("本次测试通过");
 
-  // An unsaved change to a channel blocks its test until it is saved or dropped.
-  await page.getByRole("switch", { exact: true, name: "启用" }).first().click();
-  await expect(testButton).toBeDisabled();
+  // The dialog describes this service only.
+  await expect(registration).toHaveAttribute("href", "https://app.tavily.com/");
+  await expect(registration).toHaveAttribute("target", "_blank");
+  await dialog.getByText("服务详情", { exact: true }).click();
+  await expect(dialog.getByText("按时间范围严格筛选。")).toBeVisible();
+  await expect(dialog.getByText("不支持时间筛选。")).toHaveCount(0);
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await shoot(page, "configured");
+
+  // Switching replaces the one selected service and leaves both keys saved.
+  view = {
+    ...(view as object),
+    policy: { enabled: true, primaryChannelId: TAVILY },
+    revision: 3,
+  };
+  await dialog.getByTestId("search-save-enable").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(stateOf(TAVILY)).toHaveText("使用中");
+  await expect(stateOf(SEARCHAPI)).toHaveText("已配置");
+  await expect(hint).toHaveText("已开启，当前使用 Tavily。");
+  assert.deepEqual(patches.at(-1), {
+    channels: [],
+    expectedRevision: 2,
+    settings: { enabled: true, primaryChannelId: TAVILY },
+  });
+
+  // The switch turns web search off and keeps the services and their keys.
+  view = {
+    channels: [service(SEARCHAPI, configured()), service(TAVILY, configured())],
+    credentialRefs: [],
+    policy: { enabled: false, primaryChannelId: TAVILY },
+    revision: 4,
+    status: "disabled",
+    updatedAt: null,
+  };
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(hint).toHaveText("已关闭。已保存的服务和凭据会保留。");
+  await expect(stateOf(TAVILY)).toHaveText("已配置");
+  await expect(stateOf(SEARCHAPI)).toHaveText("已配置");
+  assert.deepEqual(patches.at(-1), {
+    channels: [],
+    expectedRevision: 3,
+    settings: { enabled: false, primaryChannelId: TAVILY },
+  });
+
+  // A saved service reopens with its own details and can be enabled again.
+  await configure(SEARCHAPI).click();
   await expect(
-    page.getByText("请先保存该通道的更改，再测试连接。")
-  ).toHaveCount(1);
-  await page.getByRole("button", { exact: true, name: "放弃更改" }).click();
-  await expect(testButton).toBeEnabled();
-
-  // Clearing a credential is a separate intent, never an empty key box.
-  await expand("deepseek");
-  await page.getByRole("button", { exact: true, name: "清除凭据" }).click();
-  await expect(page.getByText("保存后将清除已保存的凭据。")).toBeVisible();
-  await expect(key).toBeDisabled();
-  await page.getByRole("button", { exact: true, name: "撤销清除" }).click();
-  await expect(key).toBeEnabled();
-  assert.equal(patches.length, 2, "clearing and undoing it saved nothing");
-
-  // A policy that cannot serve is refused with its reason.
-  await page.getByLabel("主通道", { exact: true }).selectOption("");
-  patchStatus = 400;
-  await save.click();
-  const rejected = page.getByRole("alert");
-  await expect(rejected).toContainText("保存被拒绝");
-  await expect(rejected).toContainText(
-    "总开关开启时，主通道必须已选择且当前有效。"
+    dialog.getByRole("heading", { name: "配置 Google (SearchApi)" })
+  ).toBeVisible();
+  // Nothing is unsaved, so the button only speaks of enabling: a saved and
+  // tested service is not in use until the administrator takes this step.
+  await expect(dialog.getByTestId("search-save-enable")).toHaveText(
+    "启用此服务"
   );
-  await page.getByRole("button", { exact: true, name: "放弃更改" }).click();
-
-  // Revision conflict: the draft is kept until the administrator reloads.
-  await page.getByRole("switch", { name: "启用备用通道" }).click();
-  patchStatus = 409;
-  await save.click();
-  await expect(page.getByRole("alert")).toContainText("配置已被其他人修改");
-  await expect(
-    page.getByRole("switch", { name: "启用备用通道" })
-  ).toHaveAttribute("aria-checked", "true");
-  assert.equal(patches.length, 4);
-  view = MOVED_ON_VIEW;
-  await page.getByRole("button", { exact: true, name: "重新加载" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(save).toBeDisabled();
-  await expect(page.getByLabel("备用通道", { exact: true })).toHaveValue(
-    "tavily"
+  await expect(key).toHaveAttribute("placeholder", "留空表示保留已保存的凭据");
+  await expect(registration).toHaveAttribute(
+    "href",
+    "https://www.searchapi.io/"
   );
-  await expect(page.getByTestId("search-summary")).toContainText(
-    "备用通道 Tavily"
-  );
+  await dialog.getByText("服务详情", { exact: true }).click();
+  await expect(dialog.getByText("不支持时间筛选。")).toBeVisible();
+  await dialog.getByRole("button", { exact: true, name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
 
-  // Every channel keeps its own panel; the plugin channel pins one provider.
-  await expand("pi-web-access-mcp");
-  await expect(page.getByText("结果不含发布日期。")).toBeVisible();
-  await page.getByLabel("供应商", { exact: true }).selectOption("brave");
-  await expect(page.getByLabel("插件包名")).toHaveAttribute(
-    "placeholder",
-    "pi-web-access"
-  );
-  await expect(save).toBeEnabled();
-  await page.getByRole("button", { exact: true, name: "放弃更改" }).click();
+  // Only an uploaded service can be removed, and removing it says what that
+  // means for web search. The built-in one has no uninstall action.
+  await expect(uninstallButtons()).toHaveCount(1);
+  await uninstallButtons().click();
+  await expect(page.getByRole("alertdialog")).toContainText("确认卸载 Tavily");
+  await expect(page.getByRole("alertdialog")).toContainText("搜索凭据");
+  await page.getByRole("button", { exact: true, name: "取消" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  const fits = async (target: Page) =>
-    target.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  assert.equal(await fits(page), true);
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  assert.equal(await fits(), true);
   await page.setViewportSize({ height: 844, width: 390 });
-  await expand("deepseek");
-  await expect(page.getByText("结果带发布日期。")).toBeVisible();
-  assert.equal(await fits(page), true, "no horizontal overflow on mobile");
-  await page.evaluate(() =>
-    document.documentElement.classList.toggle("dark", true)
-  );
-  const heading = page.getByRole("heading", { name: "联网搜索" });
-  await heading.scrollIntoViewIfNeeded();
-  await expect(heading).toBeInViewport();
-  assert.equal(await fits(page), true, "no horizontal overflow in dark theme");
-  await shoot(page, "mobile-dark");
+  assert.equal(await fits(), true, "no mobile horizontal overflow");
+  await shoot(page, "mobile-light");
+  await configure(TAVILY).click();
+  await expect(dialog).toBeVisible();
+  assert.equal(await fits(), true, "the dialog fits a phone screen");
+  await shoot(page, "mobile-dialog-light");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await shoot(page, "mobile-dialog-dark");
+  await dialog.getByRole("button", { exact: true, name: "取消" }).click();
+
   assert.deepEqual(pageErrors, []);
   console.log(
-    "Search settings UI: load/retry, first configuration, failed and saved requests, diagnostic outcomes, policy rejection, revision conflict, reload, mobile and dark theme passed."
+    "Search UX: the built-in service is configured without installation, a further provider is added by uploading its plugin, both are enabled, tested, switched and turned off on the Pi packages page; the key never renders as text; rejected saves keep the input; no mobile overflow."
   );
 } finally {
   await browser?.close();

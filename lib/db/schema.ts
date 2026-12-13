@@ -16,7 +16,6 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import type { SandboxRuntimeConfig } from "../runtime/sandbox";
-import { SEARCH_ADAPTER_TYPES } from "../search/adapter-types";
 
 export const user = pgTable("User", {
   createdAt: timestamp("createdAt").notNull().defaultNow(),
@@ -232,6 +231,7 @@ export type McpServerRecord = InferSelectModel<typeof mcpServer>;
 
 /** pi 包资源清点计数（extensions 仅清点待运行时，不执行） */
 export type PiPackageResourceSummary = {
+  webSearch?: import("@/lib/pi-packages/web-search").WebSearchManifest;
   extensions: number;
   prompts: number;
   skills: number;
@@ -259,9 +259,13 @@ export const piPackage = pgTable("PiPackage", {
   resourceSummary: json("resourceSummary")
     .$type<PiPackageResourceSummary>()
     .notNull(),
-  /** "npm:<name>[@<version>]" 或本地绝对路径（仅开发/测试） */
+  /**
+   * "bundled:<name>" for a built-in search service, "upload:<name>@<version>"
+   * for an uploaded search plugin, "npm:<name>[@<version>]", or an absolute
+   * path in development and tests.
+   */
   source: varchar("source", { length: 256 }).notNull().unique(),
-  /** 旧系统插件（pi-mcp-adapter）标记；退役清理后不再有新记录 */
+  /** Provided by piwork itself and never removable: a built-in search service. */
   system: boolean("system").notNull().default(false),
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   version: varchar("version", { length: 64 }).notNull().default(""),
@@ -879,15 +883,12 @@ export const desktopLoginGrant = pgTable("DesktopLoginGrant", {
 });
 
 export type { SearchAdapterType } from "../search/adapter-types";
-export { SEARCH_ADAPTER_TYPES } from "../search/adapter-types";
 
 /** Singleton policy for platform-managed web search; the only runtime source of truth. */
 export const searchSettings = pgTable("SearchSettings", {
   enabled: boolean("enabled").notNull().default(false),
-  fallbackChannelId: varchar("fallbackChannelId", { length: 32 }),
-  fallbackEnabled: boolean("fallbackEnabled").notNull().default(false),
   id: varchar("id", { length: 32 }).primaryKey().notNull(),
-  primaryChannelId: varchar("primaryChannelId", { length: 32 }),
+  primaryChannelId: varchar("primaryChannelId", { length: 36 }),
   revision: integer("revision").notNull().default(0),
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   updatedBy: uuid("updatedBy").references(() => user.id, {
@@ -895,7 +896,7 @@ export const searchSettings = pgTable("SearchSettings", {
   }),
 });
 
-/** One channel per adapter type: the primary key is the adapter type itself. */
+/** One dedicated credential configuration per installed Pi search package. */
 export const searchChannel = pgTable("SearchChannel", {
   credentialRef: uuid("credentialRef").references(
     (): AnyPgColumn => modelProviderPlugin.id,
@@ -910,9 +911,10 @@ export const searchChannel = pgTable("SearchChannel", {
   credentialVersion: integer("credentialVersion").notNull().default(0),
   enabled: boolean("enabled").notNull().default(false),
   encryptedCredentials: text("encryptedCredentials"),
-  id: varchar("id", { enum: [...SEARCH_ADAPTER_TYPES], length: 32 })
+  id: uuid("id")
     .primaryKey()
-    .notNull(),
+    .notNull()
+    .references(() => piPackage.id, { onDelete: "cascade" }),
   publicConfig: json("publicConfig")
     .$type<Record<string, unknown>>()
     .notNull()
@@ -935,7 +937,7 @@ export const searchCallRecord = pgTable(
   {
     actualProvider: varchar("actualProvider", { length: 64 }),
     attempt: integer("attempt").notNull(),
-    channelId: varchar("channelId", { length: 32 }),
+    channelId: varchar("channelId", { length: 36 }),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     durationMs: integer("durationMs").notNull(),
     errorCode: varchar("errorCode", { length: 64 }),

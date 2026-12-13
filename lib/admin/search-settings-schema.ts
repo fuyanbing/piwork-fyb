@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  SEARCH_ADAPTER_TYPES,
-  type SearchAdapterType,
-} from "@/lib/search/adapter-types";
-import { PI_WEB_ACCESS_PROVIDERS } from "@/lib/search/policy";
+import type { SearchAdapterType } from "@/lib/search/adapter-types";
 
 /**
  * Request contracts of the search settings API (design doc §7.2). Kept apart
@@ -12,43 +8,11 @@ import { PI_WEB_ACCESS_PROVIDERS } from "@/lib/search/policy";
  * search-settings-view, which also loads in the browser.
  */
 
-const PLUGIN_CHANNEL = "pi-web-access-mcp";
 const MAX_API_KEY_LENGTH = 512;
-const adapterTypeSchema = z.enum(SEARCH_ADAPTER_TYPES);
-const packageNamePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
-
-/**
- * Only the non-sensitive fields an adapter keeps in its public configuration
- * are accepted; anything else, a secret included, is an input error.
- */
-function knownPublicConfig(
-  id: SearchAdapterType,
-  config: Record<string, unknown>
-): boolean {
-  // biome-ignore lint/style/useDefaultSwitchClause: the union is exhausted; keep the compiler's missing-case check
-  switch (id) {
-    case "deepseek":
-    case "tavily":
-      return Object.keys(config).length === 0;
-    case PLUGIN_CHANNEL: {
-      const keys = Object.keys(config);
-      if (keys.some((key) => key !== "package" && key !== "provider")) {
-        return false;
-      }
-      const { package: packageName, provider } = config;
-      if (
-        packageName !== undefined &&
-        (typeof packageName !== "string" ||
-          !packageNamePattern.test(packageName))
-      ) {
-        return false;
-      }
-      return (
-        provider === undefined ||
-        (PI_WEB_ACCESS_PROVIDERS as readonly unknown[]).includes(provider)
-      );
-    }
-  }
+/** A search service is one installed Pi package, identified by its installation record. */
+const searchServiceIdSchema = z.uuid();
+function knownPublicConfig(_id: string, config: Record<string, unknown>) {
+  return Object.keys(config).length === 0;
 }
 
 export const searchSettingsPatchSchema = z
@@ -77,21 +41,19 @@ export const searchSettingsPatchSchema = z
                 .strict(),
             ]),
             credentialRef: z.string().uuid().nullable(),
-            credentialSource: z.enum(["dedicated", "model-plugin"]),
+            credentialSource: z.literal("dedicated"),
             enabled: z.boolean(),
-            id: adapterTypeSchema,
+            id: searchServiceIdSchema,
             publicConfig: z.record(z.string(), z.unknown()),
           })
           .strict()
       )
-      .max(SEARCH_ADAPTER_TYPES.length),
+      .max(100),
     expectedRevision: z.number().int().min(0),
     settings: z
       .object({
         enabled: z.boolean(),
-        fallbackChannelId: adapterTypeSchema.nullable(),
-        fallbackEnabled: z.boolean(),
-        primaryChannelId: adapterTypeSchema.nullable(),
+        primaryChannelId: searchServiceIdSchema.nullable(),
       })
       .strict(),
   })
@@ -117,10 +79,7 @@ export const searchSettingsPatchSchema = z
       }
       // The two credential sources are mutually exclusive: a referenced
       // installation lends its own key, so there is nothing to replace or clear.
-      const contradictsSource =
-        channel.credentialSource === "model-plugin"
-          ? channel.credential.action !== "keep"
-          : channel.credentialRef !== null;
+      const contradictsSource = channel.credentialRef !== null;
       if (contradictsSource) {
         context.addIssue({
           code: "custom",
@@ -133,8 +92,8 @@ export const searchSettingsPatchSchema = z
 
 export type SearchSettingsPatch = z.infer<typeof searchSettingsPatchSchema>;
 
-/** Path parameter of the diagnostic endpoint: one of the fixed adapter types. */
-export const searchChannelIdSchema = adapterTypeSchema;
+/** Path parameter of the diagnostic endpoint: one service ID, checked against the registry by the admin service. */
+export const searchChannelIdSchema = searchServiceIdSchema;
 
 /** Body of the diagnostic endpoint. */
 export const searchChannelTestBodySchema = z

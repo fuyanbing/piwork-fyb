@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { WebSourceData } from "../../search/protocol";
+import type { WebSearchData, WebSourceData } from "../../search/protocol";
 import type { RuntimeArtifact, RuntimeEvent } from "../protocol";
 
 /**
@@ -32,6 +32,7 @@ export type BuiltMessagePart =
       durationMs?: number;
     }
   | { type: "data-delivered-file"; data: RuntimeArtifact }
+  | { type: "data-web-search"; data: WebSearchData }
   | {
       /** Rich source card (favicon/domain/snippet); legacy source-url parts are still rendered by the UI */
       type: "data-web-source";
@@ -90,6 +91,27 @@ export function buildAssistantMessageParts(
           part.durationMs = event.at - startedAt;
         }
         reasoningStartedAtByKey.delete(key);
+      }
+    } else if (event.type === "tool.completed" && event.search) {
+      if (
+        !parts.some(
+          (part) =>
+            part.type === "data-web-search" &&
+            part.data.toolCallId === event.toolCallId
+        )
+      ) {
+        parts.push({
+          data: {
+            sourceCount: event.search.sourceCount,
+            status: event.isError
+              ? "failed"
+              : event.search.sourceCount > 0
+                ? "completed"
+                : "empty",
+            toolCallId: event.toolCallId,
+          },
+          type: "data-web-search",
+        });
       }
     } else if (event.type === "source.created") {
       if (

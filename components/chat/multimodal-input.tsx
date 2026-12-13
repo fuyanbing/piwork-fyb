@@ -6,6 +6,7 @@ import equal from "fast-deep-equal";
 import {
   CheckIcon,
   FolderIcon,
+  GlobeIcon,
   HammerIcon,
   ImageIcon,
   LibraryBigIcon,
@@ -136,6 +137,11 @@ function PureMultimodalInput({
   const { t } = usePreferences();
   const chatT = useTranslations("chat");
   const commonT = useTranslations("common");
+  const { data: searchCapability } = useSWR<{ available: boolean }>(
+    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/search/capability`,
+    fetcher,
+    { refreshInterval: 60_000 }
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 长文转 txt 附件上传期间防止重复提交
   const submittingRef = useRef(false);
@@ -774,6 +780,14 @@ function PureMultimodalInput({
     setLibraryPickerOpen(true);
   }, []);
 
+  const prepareWebSearch = useCallback(() => {
+    const prefix = chatT("webSearch.promptPrefix");
+    setInput((current) =>
+      current.startsWith(prefix) ? current : `${prefix}${current}`
+    );
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [chatT, setInput]);
+
   const handlePromptSubmit = useCallback(() => {
     if (input.startsWith("/") && !input.includes(" ")) {
       const query = input.slice(1).trim();
@@ -1062,6 +1076,8 @@ function PureMultimodalInput({
               fileInputRef={fileInputRef}
               isGenerating={isGenerating}
               onPickFromLibrary={openLibraryPicker}
+              onWebSearch={prepareWebSearch}
+              webSearchAvailable={searchCapability?.available === true}
             />
           </PromptInputTools>
           <PromptInputTools className="gap-1">
@@ -1271,11 +1287,15 @@ function PureAttachmentsMenuButton({
   fileInputRef,
   isGenerating,
   onPickFromLibrary,
+  onWebSearch,
+  webSearchAvailable,
 }: {
   disabled?: boolean;
   fileInputRef: React.MutableRefObject<HTMLInputElement | null>;
   isGenerating: boolean;
   onPickFromLibrary: () => void;
+  onWebSearch: () => void;
+  webSearchAvailable: boolean;
 }) {
   const t = useTranslations("chat");
 
@@ -1288,10 +1308,10 @@ function PureAttachmentsMenuButton({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={t("uploadMenu")}
+          aria-label={t("inputTools")}
           className="composer-plus size-[30px] shrink-0 cursor-pointer rounded-full p-0 text-foreground transition-colors duration-150 hover:bg-muted focus-visible:bg-muted data-[state=open]:bg-muted"
           data-testid="attachments-button"
-          disabled={disabled || isGenerating}
+          disabled={isGenerating}
           size="icon"
           variant="ghost"
         >
@@ -1306,6 +1326,22 @@ function PureAttachmentsMenuButton({
       >
         <DropdownMenuItem
           className="gap-3 rounded-xl px-3 py-3"
+          disabled={!webSearchAvailable}
+          onSelect={onWebSearch}
+        >
+          <GlobeIcon aria-hidden="true" className="size-5 shrink-0" />
+          <span>{t("webSearch.action")}</span>
+          <span className="text-muted-foreground">
+            {t(
+              webSearchAvailable
+                ? "webSearch.actionHint"
+                : "webSearch.unavailable"
+            )}
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="gap-3 rounded-xl px-3 py-3"
+          disabled={disabled}
           onSelect={handleUploadFromComputer}
         >
           <PaperclipIcon className="size-5 shrink-0" />
@@ -1316,6 +1352,7 @@ function PureAttachmentsMenuButton({
         </DropdownMenuItem>
         <DropdownMenuItem
           className="gap-3 rounded-xl px-3 py-3"
+          disabled={disabled}
           onSelect={onPickFromLibrary}
         >
           <LibraryBigIcon className="size-5 shrink-0" />

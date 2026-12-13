@@ -4,7 +4,6 @@ import en from "../../../i18n/messages/en.json";
 import zh from "../../../i18n/messages/zh.json";
 import { LocalizedError } from "../../../lib/i18n/messages";
 import {
-  isFallbackEligible,
   isSearchError,
   isSearchInputError,
   SEARCH_ERROR_CODES,
@@ -12,23 +11,11 @@ import {
   searchMessageKey,
 } from "../../../lib/search/errors";
 
-const FALLBACK_YES: readonly string[] = [
-  "search_unconfigured",
-  "channel_disabled",
-  "credential_unavailable",
-  "search_timeout",
-  "provider_rate_limited",
-  "provider_auth_rejected",
-  "provider_unavailable",
-];
 const WITH_LIMIT_PARAMETER = ["search_run_limit", "search_query_too_long"];
 
-test("the 16 error classes match the design table, including fallback eligibility", () => {
-  assert.equal(SEARCH_ERROR_CODES.length, 16);
-  assert.equal(new Set(SEARCH_ERROR_CODES).size, 16);
-  for (const code of SEARCH_ERROR_CODES) {
-    assert.equal(isFallbackEligible(code), FALLBACK_YES.includes(code), code);
-  }
+test("the 17 error classes match the design table", () => {
+  assert.equal(SEARCH_ERROR_CODES.length, 17);
+  assert.equal(new Set(SEARCH_ERROR_CODES).size, 17);
   assert.deepEqual(SEARCH_ERROR_CODES.filter(isSearchInputError), [
     "search_invalid_input",
     "search_query_too_long",

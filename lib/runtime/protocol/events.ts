@@ -79,6 +79,8 @@ export type RuntimeEvent =
       toolCallId: string;
       toolName: string;
       isError: boolean;
+      /** Public search outcome only; never a raw provider response or error. */
+      search?: { sourceCount: number };
     }
   /**
    * Public source metadata only; no provider payload, query, credentials or HTML.

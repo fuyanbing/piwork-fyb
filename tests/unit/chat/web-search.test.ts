@@ -149,6 +149,7 @@ test("empty snippet fields are omitted from the source card, not stored as blank
 test("failed or third-party tool results cannot emit search source events", () => {
   for (const [toolName, isError] of [
     [WEB_SEARCH_TOOL, true],
+    ["web_search", false],
     ["webfetch", false],
   ] as const) {
     const events = new PiEventNormalizer().feed({
@@ -167,68 +168,51 @@ test("failed or third-party tool results cannot emit search source events", () =
       events.map((event) => event.type),
       ["tool.completed"]
     );
+    // A third-party tool that merely sounds like a search stays an ordinary
+    // tool: no source cards and no search outcome are derived from it.
+    if (toolName !== WEB_SEARCH_TOOL) {
+      assert.equal("search" in events[0], false);
+    }
   }
 });
 
-test("pi-web-access web_search structuredContent projects into replayable source cards", () => {
-  const events = new PiEventNormalizer().feed({
-    isError: false,
-    result: {
-      content: [{ text: "presentation text", type: "text" }],
-      structuredContent: {
-        queries: [
-          {
-            results: [
-              { snippet: "terminal coding agent", title: "Pi Coding Agent", url: "https://pi.dev/" },
-              { snippet: "release notes", title: "Release v1.5.0", url: "https://github.com/earendil-works/pi/releases/tag/v1.5.0" },
-            ],
-          },
-        ],
+test("search success, empty results and failures survive streaming and message persistence without provider payloads", () => {
+  for (const [isError, sources, status, count] of [
+    [
+      false,
+      [{ title: "News", url: "https://news.example.org/a" }],
+      "completed",
+      1,
+    ],
+    [false, [], "empty", 0],
+    [
+      true,
+      [{ title: "must not leak", url: "https://news.example.org/a" }],
+      "failed",
+      0,
+    ],
+  ] as const) {
+    const events = new PiEventNormalizer().feed({
+      isError,
+      result: {
+        content: [{ text: "provider-private-payload", type: "text" }],
+        details: { sources },
       },
-    },
-    toolCallId: "ws1",
-    toolName: "web_search",
-    type: "tool_execution_end",
-  });
-  assert.deepEqual(
-    events.map((event) =>
-      event.type === "source.created" ? event.url : event.type
-    ),
-    ["tool.completed", "https://pi.dev/", "https://github.com/earendil-works/pi/releases/tag/v1.5.0"]
-  );
-  // Snippet rides along into the wire chunk (and the persisted part)
-  assert.deepEqual(runtimeEventToUIMessageChunks(events[1]), [
-    {
-      data: {
-        snippet: "terminal coding agent",
-        sourceId: "ws1-source-0",
-        title: "Pi Coding Agent",
-        url: "https://pi.dev/",
-      },
-      type: "data-web-source",
-    },
-  ]);
-});
-
-test("pi-web-access web_search numbered text fallback still yields source cards", () => {
-  const events = new PiEventNormalizer().feed({
-    isError: false,
-    result: {
-      content: [
-        {
-          text: 'Answer paragraph.\n\n---\n\n**Sources:**\n1. Pi Coding Agent\n   https://pi.dev/\n\n2. Release v1.5.0\n   https://github.com/earendil-works/pi/releases/tag/v1.5.0\n',
-          type: "text",
-        },
-      ],
-    },
-    toolCallId: "ws2",
-    toolName: "web_search",
-    type: "tool_execution_end",
-  });
-  assert.deepEqual(
-    events.map((event) =>
-      event.type === "source.created" ? event.url : event.type
-    ),
-    ["tool.completed", "https://pi.dev/", "https://github.com/earendil-works/pi/releases/tag/v1.5.0"]
-  );
+      toolCallId: "search-outcome",
+      toolName: WEB_SEARCH_TOOL,
+      type: "tool_execution_end",
+    });
+    const [completed] = events;
+    assert.equal(completed.type, "tool.completed");
+    assert.equal(isPersistedRuntimeEvent(completed), true);
+    const expected = {
+      data: { sourceCount: count, status, toolCallId: "search-outcome" },
+      type: "data-web-search",
+    };
+    assert.deepEqual(runtimeEventToUIMessageChunks(completed)[0], expected);
+    assert.deepEqual(buildAssistantMessageParts([completed, completed]), [
+      expected,
+    ]);
+    assert.ok(!JSON.stringify(events).includes("provider-private-payload"));
+  }
 });

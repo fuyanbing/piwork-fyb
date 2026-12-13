@@ -20,13 +20,8 @@ import { createPluginCredentialStore } from "@/lib/model-plugins/pi-credential-s
 import { MANAGED_AGENT_DIR } from "@/lib/pi-packages/agent-dir";
 import {
   ensureManagedAgentSettings,
-  ensureSearchPackageGovernance,
   retireLegacyMcpAdapterPackage,
 } from "@/lib/pi-packages/manager";
-import {
-  excludeSearchPackageExtensions,
-  knownSearchPackageDirs,
-} from "@/lib/pi-packages/search-package-governance";
 import { isTestEnvironment } from "../constants";
 import { agentToolToToolDefinition } from "./agent-tools";
 import { imageGenVirtualModelDefinition } from "./image-generation";
@@ -115,7 +110,6 @@ export async function createPiworkAgentSession(
   const startedAt = Date.now();
   await ensureManagedAgentSettings();
   await retireLegacyMcpAdapterPackage();
-  await ensureSearchPackageGovernance();
   const providers = await getActivePiProviders();
   const modelRuntime = await ModelRuntime.create({
     credentials: createPluginCredentialStore(),
@@ -165,11 +159,7 @@ export async function createPiworkAgentSession(
       })),
     ],
     // 包扩展运行时默认开启:管理端安装的 pi 包 extensions 在本进程加载
-    // 执行(显式 factories 不受此开关影响)。已知搜索包例外:其扩展不进入
-    // 业务会话,搜索只经统一网关提供;这里按安装路径再过滤一遍,兜住
-    // settings 尚未规范或被改回的情况(不依赖工具名)。
-    extensionsOverride: (base) =>
-      excludeSearchPackageExtensions(base, knownSearchPackageDirs()),
+    // 执行(显式 factories 不受此开关影响)。
     // 工作区是隔离沙箱:AGENTS.md 等上下文文件不自动注入(与现状对齐)
     noContextFiles: true,
     noExtensions: false,

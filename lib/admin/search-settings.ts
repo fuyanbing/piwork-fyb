@@ -1,13 +1,11 @@
 import "server-only";
 
-import {
-  type ModelProviderPluginRecord,
-  SEARCH_ADAPTER_TYPES,
-  type SearchAdapterType,
-  type SearchChannelRecord,
+import type {
+  ModelProviderPluginRecord,
+  SearchAdapterType,
+  SearchChannelRecord,
 } from "@/lib/db/schema";
 import {
-  loadSearchCredentialRefOptions,
   loadSearchSettingsStamp,
   recordSearchChannelTest,
   type SearchChannelSave,
@@ -16,10 +14,6 @@ import {
   SearchSettingsConflictError,
   saveSearchPolicy,
 } from "@/lib/db/search-settings-queries";
-import { deepseekAdapter } from "@/lib/search/adapters/deepseek";
-import { piWebAccessCapabilities } from "@/lib/search/adapters/pi-web-access";
-import { tavilyAdapter } from "@/lib/search/adapters/tavily";
-import type { SearchAdapterCapabilities } from "@/lib/search/adapters/types";
 import {
   type SearchCredential,
   type SearchCredentialStatus,
@@ -41,13 +35,15 @@ import {
   evaluateSearchCapability,
   evaluateSearchChannel,
   hasCompleteStaticConfig,
-  MODEL_PLUGIN_CREDENTIAL_PROVIDER_KEY,
-  PI_WEB_ACCESS_PROVIDERS,
-  piWebAccessProvider,
   type SearchChannelState,
   type SearchPolicyIssue,
   validateSearchPolicyDraft,
 } from "@/lib/search/policy";
+import {
+  isSearchService,
+  type SearchRegistry,
+  searchServices,
+} from "@/lib/search/registry";
 import { productionSearchDeps } from "@/lib/search/runtime";
 import type { SearchSettingsPatch } from "./search-settings-schema";
 import type {
@@ -73,8 +69,6 @@ export type {
 export function isSearchSettingsConflict(error: unknown): boolean {
   return error instanceof SearchSettingsConflictError;
 }
-
-const PLUGIN_CHANNEL = "pi-web-access-mcp";
 
 /** The diagnostic is one fixed public query with the smallest result page. */
 const DIAGNOSTIC_INPUT: ParsedSearchInput = {
@@ -145,8 +139,7 @@ export function productionSearchSettingsDeps(): SearchSettingsAdminDeps {
   return {
     ...productionSearchDeps(),
     credentialStatus: searchCredentialStatus,
-    loadCredentialRefOptions: () =>
-      loadSearchCredentialRefOptions(MODEL_PLUGIN_CREDENTIAL_PROVIDER_KEY),
+    loadCredentialRefOptions: () => Promise.resolve([]),
     loadStamp: loadSearchSettingsStamp,
     recordTest: recordSearchChannelTest,
     savePolicy: saveSearchPolicy,
@@ -166,59 +159,27 @@ async function inspectChannels(
     SearchSettingsAdminDeps,
     "accessReady" | "credentialStatus" | "loadPluginRefs" | "resolveCredential"
   >,
-  rows: SearchChannelRecord[]
+  rows: SearchChannelRecord[],
+  services: SearchRegistry
 ): Promise<Map<SearchAdapterType, ChannelChecks>> {
-  const pluginIds = rows.flatMap((row) =>
-    row.credentialSource === "model-plugin" && row.credentialRef
-      ? [row.credentialRef]
-      : []
-  );
-  // A failed lookup leaves the referencing channel without a credential.
-  const plugins = new Map(
-    (pluginIds.length > 0
-      ? await deps.loadPluginRefs(pluginIds).catch(() => [])
-      : []
-    ).map((plugin) => [plugin.id, plugin] as const)
-  );
   const entries = await Promise.all(
     rows.map(async (row) => {
-      const complete = hasCompleteStaticConfig(row);
+      const complete = hasCompleteStaticConfig(row, services);
       const accessReady =
-        complete &&
-        (row.id !== PLUGIN_CHANNEL ||
-          (await deps.accessReady(row).catch(() => false)));
-      const plugin = row.credentialRef
-        ? plugins.get(row.credentialRef)
-        : undefined;
+        complete && (await deps.accessReady(row, services).catch(() => false));
       const credential =
-        complete && accessReady ? deps.resolveCredential(row, plugin) : null;
+        complete && accessReady ? deps.resolveCredential(row) : null;
       return [
         row.id,
         {
           accessReady,
           credential,
-          credentialStatus: deps.credentialStatus(row, plugin),
+          credentialStatus: deps.credentialStatus(row),
         },
       ] as const;
     })
   );
   return new Map(entries);
-}
-
-function channelCapabilities(
-  channel: Pick<SearchChannelRecord, "id" | "publicConfig">
-): SearchAdapterCapabilities {
-  // biome-ignore lint/style/useDefaultSwitchClause: the union is exhausted; keep the compiler's missing-case check
-  switch (channel.id) {
-    case "deepseek":
-      return deepseekAdapter.capabilities;
-    case "tavily":
-      return tavilyAdapter.capabilities;
-    case PLUGIN_CHANNEL:
-      return piWebAccessCapabilities(
-        piWebAccessProvider(channel) ?? PI_WEB_ACCESS_PROVIDERS[0]
-      );
-  }
 }
 
 function toErrorCode(value: string | null): SearchErrorCode | null {
@@ -232,16 +193,10 @@ function toErrorCode(value: string | null): SearchErrorCode | null {
 
 function toChannelView(
   row: SearchChannelRecord,
-  checks: ChannelChecks
+  checks: ChannelChecks,
+  services: SearchRegistry
 ): SearchChannelView {
-  let access: SearchChannelView["access"] = "ready";
-  if (row.id === PLUGIN_CHANNEL) {
-    access = hasCompleteStaticConfig(row)
-      ? checks.accessReady
-        ? "ready"
-        : "not_installed"
-      : "incomplete";
-  }
+  const access: SearchChannelView["access"] = "ready";
   const credentialVersion = checks.credential?.version ?? null;
   const tested =
     row.testStatus !== null &&
@@ -252,14 +207,18 @@ function toChannelView(
     (row.testedRevision !== row.revision ||
       row.testedCredentialVersion !== credentialVersion);
   const testedAt = row.testedAt === null ? null : row.testedAt.toISOString();
-  const { package: packageName, provider } = row.publicConfig;
-  const state = evaluateSearchChannel(row, {
-    accessReady: checks.accessReady,
-    credentialAvailable: checks.credential !== null,
-  });
+
+  const state = evaluateSearchChannel(
+    row,
+    {
+      accessReady: checks.accessReady,
+      credentialAvailable: checks.credential !== null,
+    },
+    services
+  );
   return {
     access,
-    capabilities: channelCapabilities(row),
+    capabilities: services[row.id].adapter.capabilities,
     credential: {
       ref: row.credentialRef,
       source: row.credentialSource,
@@ -277,17 +236,12 @@ function toChannelView(
     },
     enabled: row.enabled,
     id: row.id,
-    providers: row.id === PLUGIN_CHANNEL ? [...PI_WEB_ACCESS_PROVIDERS] : [],
-    publicConfig:
-      row.id === PLUGIN_CHANNEL
-        ? {
-            ...(typeof packageName === "string"
-              ? { package: packageName }
-              : {}),
-            ...(typeof provider === "string" ? { provider } : {}),
-          }
-        : {},
+    modelCredential: services[row.id].modelCredential,
+    name: services[row.id].name,
+    piPackage: services[row.id].piPackage,
+    publicConfig: {},
     reason: state.reason,
+    registrationUrl: services[row.id].registrationUrl,
     revision: row.revision,
     valid: state.valid,
   };
@@ -297,22 +251,27 @@ function toChannelView(
 export async function getSearchSettingsView(
   deps: SearchSettingsAdminDeps = productionSearchSettingsDeps()
 ): Promise<SearchSettingsView> {
-  const [policy, stamp, refOptions] = await Promise.all([
+  const [services, policy, stamp, refOptions] = await Promise.all([
+    searchServices(deps),
     deps.loadPolicy(),
     deps.loadStamp(),
     deps.loadCredentialRefOptions(),
   ]);
-  const rows = SEARCH_ADAPTER_TYPES.map(
+  const rows = Object.keys(services).map(
     (id) =>
       policy.channels.find((row) => row.id === id) ?? defaultSearchChannel(id)
   );
-  const checks = await inspectChannels(deps, rows);
+  const checks = await inspectChannels(deps, rows, services);
   const states: Partial<Record<SearchAdapterType, SearchChannelState>> = {};
   for (const row of rows) {
-    states[row.id] = evaluateSearchChannel(row, {
-      accessReady: checks.get(row.id)?.accessReady ?? false,
-      credentialAvailable: checks.get(row.id)?.credential !== null,
-    });
+    states[row.id] = evaluateSearchChannel(
+      row,
+      {
+        accessReady: checks.get(row.id)?.accessReady ?? false,
+        credentialAvailable: checks.get(row.id)?.credential !== null,
+      },
+      services
+    );
   }
   const capability = evaluateSearchCapability(policy.settings, states);
   const { settings } = policy;
@@ -324,7 +283,8 @@ export async function getSearchSettingsView(
           accessReady: false,
           credential: null,
           credentialStatus: "missing",
-        }
+        },
+        services
       )
     ),
     credentialRefs: refOptions.map((option) => ({
@@ -336,16 +296,14 @@ export async function getSearchSettingsView(
     policy: settings
       ? {
           enabled: settings.enabled,
-          fallbackChannelId:
-            settings.fallbackChannelId as SearchAdapterType | null,
-          fallbackEnabled: settings.fallbackEnabled,
-          primaryChannelId:
-            settings.primaryChannelId as SearchAdapterType | null,
+          primaryChannelId: isSearchService(settings.primaryChannelId, services)
+            ? settings.primaryChannelId
+            : null,
         }
       : null,
     revision: settings?.revision ?? 0,
     status: settings?.enabled
-      ? capability.capable && capability.primaryValid
+      ? capability.capable
         ? "ready"
         : "needs_attention"
       : "disabled",
@@ -363,6 +321,14 @@ export async function saveSearchSettings(
   userId: string,
   deps: SearchSettingsAdminDeps = productionSearchSettingsDeps()
 ): Promise<SearchSettingsView> {
+  const services = await searchServices(deps);
+  if (
+    body.channels.some((row) => !isSearchService(row.id, services)) ||
+    (body.settings.primaryChannelId !== null &&
+      !isSearchService(body.settings.primaryChannelId, services))
+  ) {
+    throw new SearchSettingsValidationError([{ code: "primary_unavailable" }]);
+  }
   const policy = await deps.loadPolicy();
   if ((policy.settings?.revision ?? 0) !== body.expectedRevision) {
     throw new SearchSettingsConflictError();
@@ -370,7 +336,7 @@ export async function saveSearchSettings(
   const patches = new Map(
     body.channels.map((channel) => [channel.id, channel])
   );
-  const rows = SEARCH_ADAPTER_TYPES.map((id) => {
+  const rows = Object.keys(services).map((id) => {
     const saved = policy.channels.find((row) => row.id === id);
     return saved ?? defaultSearchChannel(id);
   });
@@ -397,22 +363,29 @@ export async function saveSearchSettings(
   });
   // Access and kept credentials are evaluated on those rows, so a changed
   // provider, package or reference counts.
-  const checked = await inspectChannels(deps, next);
+  const checked = await inspectChannels(deps, next, services);
   const states: Partial<Record<SearchAdapterType, SearchChannelState>> = {};
   for (const row of next) {
     const action = patches.get(row.id)?.credential.action ?? "keep";
     const check = checked.get(row.id);
-    states[row.id] = evaluateSearchChannel(row, {
-      accessReady: check?.accessReady ?? false,
-      credentialAvailable:
-        action === "replace" ||
-        (action === "keep" && check?.credential !== null),
-    });
+    states[row.id] = evaluateSearchChannel(
+      row,
+      {
+        accessReady: check?.accessReady ?? false,
+        credentialAvailable:
+          action === "replace" ||
+          (action === "keep" && check?.credential !== null),
+      },
+      services
+    );
   }
+  const settings = {
+    ...body.settings,
+  };
   const issues = validateSearchPolicyDraft({
     channels: next,
     credentialRefs,
-    settings: body.settings,
+    settings,
     states,
   });
   if (issues.length > 0) {
@@ -433,7 +406,7 @@ export async function saveSearchSettings(
       })
     ),
     expectedRevision: body.expectedRevision,
-    settings: body.settings,
+    settings,
     userId,
   });
   return getSearchSettingsView(deps);
@@ -455,7 +428,8 @@ export async function testSearchChannel(
   try {
     const policy = await deps.loadPolicy();
     const channel = policy.channels.find((row) => row.id === channelId);
-    if (!channel) {
+    const services = await searchServices(deps, [channelId]);
+    if (!channel || !isSearchService(channelId, services)) {
       throw new SearchChannelNotFoundError();
     }
     if (channel.revision !== input.expectedRevision) {
@@ -499,26 +473,20 @@ export async function testSearchChannel(
     };
 
     // Local checks in policy order; each stops before the next one runs.
-    if (!hasCompleteStaticConfig(channel)) {
+    if (!hasCompleteStaticConfig(channel, services)) {
       return finish(localFailure("search_unconfigured"), null);
     }
-    const accessReady =
-      channel.id !== PLUGIN_CHANNEL ||
-      (await deps.accessReady(channel).catch(() => false));
+    const accessReady = await deps
+      .accessReady(channel, services)
+      .catch(() => false);
     if (!accessReady) {
       return finish(localFailure("search_unconfigured"), null);
     }
-    const plugins = channel.credentialRef
-      ? await deps.loadPluginRefs([channel.credentialRef]).catch(() => [])
-      : [];
-    const resolved = deps.resolveCredential(
-      channel,
-      plugins.find((plugin) => plugin.id === channel.credentialRef)
-    );
+    const resolved = deps.resolveCredential(channel);
     if (!resolved) {
       return finish(localFailure("credential_unavailable"), null);
     }
-    const adapter = deps.adapterFor(channel, resolved);
+    const adapter = deps.adapterFor(channel, resolved, services);
     if (!adapter) {
       return finish(localFailure("search_unconfigured"), null);
     }

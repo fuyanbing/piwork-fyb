@@ -3,6 +3,7 @@
 import { ChevronRightIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  type ChangeEvent,
   createContext,
   type MouseEvent,
   useCallback,
@@ -12,6 +13,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetClose,
@@ -50,11 +52,15 @@ export function collectSources(parts: ChatMessage["parts"]): DisplaySource[] {
   for (const part of parts) {
     if (part.type === "data-web-source") {
       const url = publicSourceUrl(part.data.url);
-      if (url && !byUrl.has(url)) {
+      if (url) {
+        const existing = byUrl.get(url);
         byUrl.set(url, {
-          publishedAt: part.data.publishedAt,
-          snippet: part.data.snippet,
-          title: part.data.title || url,
+          publishedAt: existing?.publishedAt || part.data.publishedAt,
+          snippet: existing?.snippet || part.data.snippet,
+          title:
+            existing?.title && existing.title !== url
+              ? existing.title
+              : part.data.title || url,
           url,
         });
       }
@@ -157,7 +163,7 @@ export function MessageSources({ message }: { message: ChatMessage }) {
       <Button
         aria-controls={open ? PANEL_ID : undefined}
         aria-expanded={open}
-        className="rounded-full focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-h-10 rounded-full focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
         onClick={handleClick}
         size="sm"
         type="button"
@@ -180,44 +186,80 @@ export function MessageSources({ message }: { message: ChatMessage }) {
 }
 
 function SourceList({ sources }: { sources: DisplaySource[] }) {
+  const t = useTranslations("chat");
+  const [query, setQuery] = useState("");
+  const handleQueryChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) =>
+      setQuery(event.currentTarget.value),
+    []
+  );
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filtered = sources.filter((source) =>
+    `${source.title} ${hostnameOf(source.url)} ${source.snippet ?? ""}`
+      .toLocaleLowerCase()
+      .includes(normalizedQuery)
+  );
   return (
-    <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
-      {sources.map((source) => {
-        const host = hostnameOf(source.url);
-        const date = displayDate(source.publishedAt);
-        return (
-          <li className="min-w-0 shrink-0" key={source.url}>
-            <a
-              className="flex flex-col gap-1 rounded-lg px-3 py-3 transition-colors hover:bg-muted focus-visible:bg-muted"
-              href={source.url}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <SourceFavicon host={host} />
-                <span className="truncate">{host}</span>
-                {date ? (
-                  <time className="shrink-0 tabular-nums" dateTime={date}>
-                    {date}
-                  </time>
-                ) : null}
-              </div>
-              <p
-                className="truncate font-semibold text-sm"
-                title={source.title}
-              >
-                {source.title}
-              </p>
-              {source.snippet ? (
-                <p className="line-clamp-2 wrap-break-word text-muted-foreground text-sm">
-                  {source.snippet}
-                </p>
-              ) : null}
-            </a>
+    <>
+      {sources.length > 5 ? (
+        <div className="px-5 pb-2 pt-3">
+          <Input
+            aria-label={t("filterSources")}
+            onChange={handleQueryChange}
+            placeholder={t("filterSources")}
+            type="search"
+            value={query}
+          />
+        </div>
+      ) : null}
+      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
+        {filtered.length === 0 ? (
+          <li className="px-3 py-4 text-sm text-muted-foreground" role="status">
+            {t("noMatchingSources")}
           </li>
-        );
-      })}
-    </ul>
+        ) : null}
+        {filtered.map((source) => {
+          const host = hostnameOf(source.url);
+          const date = displayDate(source.publishedAt);
+          return (
+            <li className="min-w-0 shrink-0" key={source.url}>
+              <a
+                className="flex flex-col gap-1 rounded-lg px-3 py-3 transition-colors hover:bg-muted focus-visible:bg-muted"
+                href={source.url}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span aria-hidden="true" className="tabular-nums">
+                    {sources.indexOf(source) + 1}
+                  </span>
+                  <SourceFavicon host={host} />
+                  <span className="truncate">{host}</span>
+                  {date ? (
+                    <time className="shrink-0 tabular-nums" dateTime={date}>
+                      {date}
+                    </time>
+                  ) : (
+                    <span>{t("sourceDateUnknown")}</span>
+                  )}
+                </div>
+                <p
+                  className="line-clamp-2 wrap-break-word font-semibold text-sm"
+                  title={source.title}
+                >
+                  {source.title}
+                </p>
+                {source.snippet ? (
+                  <p className="line-clamp-2 wrap-break-word text-muted-foreground text-sm">
+                    {source.snippet}
+                  </p>
+                ) : null}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 

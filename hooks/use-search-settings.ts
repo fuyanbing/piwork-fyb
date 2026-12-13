@@ -70,12 +70,19 @@ export async function fetchSearchSettings(
  * The view changes only when the page asks for it. A draft keeps the revision
  * it started from, so an edit made elsewhere is reported as a conflict
  * instead of being overwritten by a background refresh.
+ *
+ * A page that needs the view only when a search package is installed passes
+ * `enabled: false` otherwise; nothing is requested then.
  */
-export function useSearchSettings() {
-  return useSWR<SearchSettingsView>(SEARCH_SETTINGS_URL, fetchSearchSettings, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-  });
+export function useSearchSettings(enabled = true) {
+  return useSWR<SearchSettingsView>(
+    enabled ? SEARCH_SETTINGS_URL : null,
+    fetchSearchSettings,
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    }
+  );
 }
 
 /** Saves the whole policy in one request and returns the view as saved. */

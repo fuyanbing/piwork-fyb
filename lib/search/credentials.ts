@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import type {
   ModelProviderPluginRecord,
   SearchChannelRecord,
@@ -26,50 +25,9 @@ export type SearchCredentialStatus =
   | "reference_invalid"
   | "undecryptable";
 
-/**
- * The channel row does not change when the referenced installation rotates
- * its key, so the version is derived from the installation identity and its
- * update time. Stored diagnostics then show "配置已变更" after a rotation.
- */
-function pluginCredentialVersion(plugin: ModelProviderPluginRecord): number {
-  const digest = createHash("sha256")
-    .update(`${plugin.id}:${plugin.updatedAt.getTime()}`)
-    .digest();
-  return digest.readInt32LE(0) & 0x7f_ff_ff_ff;
-}
-
-function nonEmpty(value: unknown): string | null {
+function nonEmpty(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
-
-/**
- * Only an enabled DeepSeek installation can lend its credential, and only to
- * the channel that names it explicitly. Nothing is matched by credential
- * shape and no other installation is picked up.
- */
-function referencedPluginApiKey(
-  channel: SearchChannelRecord,
-  plugin: ModelProviderPluginRecord | undefined
-): string | null {
-  if (
-    channel.id !== "deepseek" ||
-    channel.credentialRef === null ||
-    plugin?.id !== channel.credentialRef ||
-    plugin.providerKey !== "deepseek" ||
-    !plugin.enabled ||
-    !plugin.credentialsConfigured
-  ) {
-    return null;
-  }
-  try {
-    return nonEmpty(
-      decryptPluginCredentials(plugin.encryptedCredentials).api_key
-    );
-  } catch {
-    return null;
-  }
-}
-
 function dedicatedApiKey(channel: SearchChannelRecord): {
   apiKey: string | null;
   decryptable: boolean;
@@ -89,37 +47,33 @@ function dedicatedApiKey(channel: SearchChannelRecord): {
   }
 }
 
-/** The channel's key, or null when no usable credential exists locally. */
 export function resolveSearchCredential(
   channel: SearchChannelRecord,
-  plugin?: ModelProviderPluginRecord
+  _plugin?: ModelProviderPluginRecord
 ): SearchCredential | null {
-  if (channel.credentialSource === "model-plugin") {
-    const apiKey = referencedPluginApiKey(channel, plugin);
-    return apiKey && plugin
-      ? { apiKey, version: pluginCredentialVersion(plugin) }
-      : null;
+  if (
+    channel.credentialSource !== "dedicated" ||
+    channel.credentialRef !== null
+  ) {
+    return null;
   }
   const { apiKey } = dedicatedApiKey(channel);
   return apiKey ? { apiKey, version: channel.credentialVersion } : null;
 }
-
-/** Credential dimension of the admin status view; never includes the key. */
 export function searchCredentialStatus(
   channel: SearchChannelRecord,
-  plugin?: ModelProviderPluginRecord
+  _plugin?: ModelProviderPluginRecord
 ): SearchCredentialStatus {
-  if (channel.credentialSource === "model-plugin") {
-    if (channel.credentialRef === null) {
-      return "missing";
-    }
-    return referencedPluginApiKey(channel, plugin)
+  if (
+    channel.credentialSource !== "dedicated" ||
+    channel.credentialRef !== null
+  ) {
+    return "missing";
+  }
+  const value = dedicatedApiKey(channel);
+  return value.decryptable
+    ? value.apiKey
       ? "configured"
-      : "reference_invalid";
-  }
-  const { apiKey, decryptable } = dedicatedApiKey(channel);
-  if (apiKey) {
-    return "configured";
-  }
-  return decryptable ? "missing" : "undecryptable";
+      : "missing"
+    : "undecryptable";
 }

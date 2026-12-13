@@ -1,4 +1,4 @@
-import { SearchError } from "../errors";
+import { isSearchError, SearchError } from "../errors";
 
 /**
  * Shared transport of the direct (HTTP) adapters: exactly one bounded JSON
@@ -10,7 +10,8 @@ import { SearchError } from "../errors";
 const MAX_RESPONSE_BYTES = 256 * 1024;
 
 export type JsonPost = {
-  body: unknown;
+  body?: unknown;
+  method?: "GET" | "POST";
   headers: Record<string, string>;
   signal: AbortSignal;
   url: string;
@@ -83,19 +84,21 @@ export async function postJson(
   let response: Response;
   try {
     response = await fetchImpl(request.url, {
-      body: JSON.stringify(request.body),
+      body: request.method === "GET" ? undefined : JSON.stringify(request.body),
       cache: "no-store",
       headers: {
         ...request.headers,
         "Content-Type": "application/json",
       },
-      method: "POST",
+      method: request.method ?? "POST",
       redirect: "error",
       signal: request.signal,
     });
-  } catch {
-    // biome-ignore lint/style/useErrorCause: transport causes can carry credentials or internal addresses and are dropped on purpose
-    throw transportFailure(request.signal);
+  } catch (error) {
+    // A SearchError was classified by the transport itself (a blocked
+    // endpoint) and carries neither a cause nor an address; anything else can
+    // carry credentials or internal addresses and is dropped on purpose.
+    throw isSearchError(error) ? error : transportFailure(request.signal);
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);

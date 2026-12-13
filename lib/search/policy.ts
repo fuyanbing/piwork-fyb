@@ -1,9 +1,7 @@
-import {
-  SEARCH_ADAPTER_TYPES,
-  type SearchAdapterType,
-  type SearchChannelRecord,
-} from "@/lib/db/schema";
+import type { SearchChannelRecord } from "@/lib/db/schema";
+import type { SearchAdapterType } from "./adapter-types";
 import type { SearchErrorCode } from "./errors";
+import { isSearchService, type SearchRegistry } from "./registry";
 
 /**
  * Pure policy rules of the unified search gateway (design doc §4.3, §5.1).
@@ -25,8 +23,6 @@ export type SearchLane = keyof typeof SEARCH_RUN_LIMITS;
 
 export type SearchSettingsPolicy = {
   enabled: boolean;
-  fallbackChannelId: string | null;
-  fallbackEnabled: boolean;
   primaryChannelId: string | null;
   revision: number;
 };
@@ -49,7 +45,7 @@ export function validSearchChannel(): SearchChannelState {
 
 /**
  * The channel row as it looks before any save. The table only holds channels
- * an admin has saved, while the admin view and the save merge need all three.
+ * an admin has saved, while the admin view and the save merge include unconfigured services.
  */
 export function defaultSearchChannel(
   id: SearchAdapterType
@@ -58,7 +54,7 @@ export function defaultSearchChannel(
     credentialRef: null,
     credentialSource: "dedicated",
     credentialVersion: 0,
-    enabled: false,
+    enabled: true,
     encryptedCredentials: null,
     id,
     publicConfig: {},
@@ -72,35 +68,6 @@ export function defaultSearchChannel(
   };
 }
 
-/** The Pi Web Access channel must pin exactly one provider from this list. */
-export const PI_WEB_ACCESS_PROVIDERS = [
-  "brave",
-  "deepseek",
-  "exa",
-  "tavily",
-] as const;
-
-export type PiWebAccessProvider = (typeof PI_WEB_ACCESS_PROVIDERS)[number];
-
-export function isPiWebAccessProvider(
-  value: unknown
-): value is PiWebAccessProvider {
-  return (
-    typeof value === "string" &&
-    (PI_WEB_ACCESS_PROVIDERS as readonly string[]).includes(value)
-  );
-}
-
-export function piWebAccessProvider(
-  channel: Pick<SearchChannelRecord, "publicConfig">
-): PiWebAccessProvider | null {
-  const { provider } = channel.publicConfig;
-  return isPiWebAccessProvider(provider) ? provider : null;
-}
-
-/** Only the model-plugin credential source is restricted to DeepSeek. */
-export const MODEL_PLUGIN_CREDENTIAL_PROVIDER_KEY = "deepseek";
-
 /**
  * Static configuration completeness: everything an admin configures, before
  * credentials and plugin access are taken into account. A disabled or unused
@@ -110,22 +77,14 @@ export function hasCompleteStaticConfig(
   channel: Pick<
     SearchChannelRecord,
     "credentialRef" | "credentialSource" | "id" | "publicConfig"
-  >
+  >,
+  services?: SearchRegistry
 ): boolean {
-  switch (channel.id) {
-    case "deepseek":
-      return (
-        channel.credentialSource === "dedicated" ||
-        (channel.credentialSource === "model-plugin" &&
-          channel.credentialRef !== null)
-      );
-    case "tavily":
-      return channel.credentialSource === "dedicated";
-    case "pi-web-access-mcp":
-      return piWebAccessProvider(channel) !== null;
-    default:
-      return false;
-  }
+  return (
+    isSearchService(channel.id, services) &&
+    channel.credentialSource === "dedicated" &&
+    channel.credentialRef === null
+  );
 }
 
 /**
@@ -134,7 +93,8 @@ export function hasCompleteStaticConfig(
  */
 export function evaluateSearchChannel(
   channel: SearchChannelRecord | undefined,
-  checks: { accessReady: boolean; credentialAvailable: boolean }
+  checks: { accessReady: boolean; credentialAvailable: boolean },
+  services?: SearchRegistry
 ): SearchChannelState {
   if (!channel) {
     return { reason: "search_unconfigured", valid: false };
@@ -142,7 +102,7 @@ export function evaluateSearchChannel(
   if (!channel.enabled) {
     return { reason: "channel_disabled", valid: false };
   }
-  if (!hasCompleteStaticConfig(channel)) {
+  if (!hasCompleteStaticConfig(channel, services)) {
     return { reason: "search_unconfigured", valid: false };
   }
   if (!checks.accessReady) {
@@ -154,29 +114,10 @@ export function evaluateSearchChannel(
   return validSearchChannel();
 }
 
-export function isSearchAdapterType(
-  value: unknown
-): value is SearchAdapterType {
-  return (
-    typeof value === "string" &&
-    (SEARCH_ADAPTER_TYPES as readonly string[]).includes(value)
-  );
-}
-
 export type SearchCapability =
   | { capable: false; reason: "disabled" | "unconfigured" }
-  | {
-      capable: true;
-      /** Channel that serves the next call. */
-      channel: SearchAdapterType;
-      /** False when the fallback serves because the primary is not valid. */
-      primaryValid: boolean;
-    };
+  | { capable: true; channel: SearchAdapterType };
 
-/**
- * Runtime rule for tool assembly (design doc §5.1): the switch is on and the
- * primary is valid, or the fallback is enabled and valid.
- */
 export function evaluateSearchCapability(
   settings: SearchSettingsPolicy | null,
   states: Partial<Record<string, SearchChannelState>>
@@ -184,33 +125,16 @@ export function evaluateSearchCapability(
   if (!settings?.enabled) {
     return { capable: false, reason: "disabled" };
   }
-  const primaryId = settings.primaryChannelId;
-  if (primaryId && states[primaryId]?.valid) {
-    return {
-      capable: true,
-      channel: primaryId as SearchAdapterType,
-      primaryValid: true,
-    };
-  }
-  const fallbackId = settings.fallbackEnabled
-    ? settings.fallbackChannelId
-    : null;
-  if (fallbackId && states[fallbackId]?.valid) {
-    return {
-      capable: true,
-      channel: fallbackId as SearchAdapterType,
-      primaryValid: false,
-    };
-  }
-  return { capable: false, reason: "unconfigured" };
+  const id = settings.primaryChannelId;
+  return id && Object.hasOwn(states, id) && states[id]?.valid
+    ? { capable: true, channel: id }
+    : { capable: false, reason: "unconfigured" };
 }
 
 export type SearchPolicyIssue =
   | { channelId: SearchAdapterType; code: "channel_in_use" }
   | { channelId: SearchAdapterType; code: "credential_ref_not_allowed" }
   | { channelId: SearchAdapterType; code: "credential_source_not_allowed" }
-  | { code: "fallback_same_channel" }
-  | { code: "fallback_unavailable" }
   | { code: "primary_unavailable" };
 
 /** The policy as it will look after the save, with live checks already done. */
@@ -220,77 +144,41 @@ export type SearchPolicyDraft = {
   credentialRefs: Record<string, { providerKey: string } | undefined>;
   settings: {
     enabled: boolean;
-    fallbackChannelId: SearchAdapterType | null;
-    fallbackEnabled: boolean;
     primaryChannelId: SearchAdapterType | null;
   };
   states: Partial<Record<SearchAdapterType, SearchChannelState>>;
 };
 
 /**
- * Save-time validation (design doc §4.3). Incomplete configuration may be
- * saved while the switch is off or the channel is unused; what is rejected is
- * a selection that cannot serve, and references the rules forbid.
+ * When search is enabled, the selected channel must be usable. Credentials
+ * still obey the source and reference rules while search is off.
  */
 export function validateSearchPolicyDraft(
   draft: SearchPolicyDraft
 ): SearchPolicyIssue[] {
   const { settings, states } = draft;
-  // The primary only serves while the switch is on; an enabled fallback must
-  // always be able to take over.
-  const primary = settings.enabled ? settings.primaryChannelId : null;
-  const fallback = settings.fallbackEnabled ? settings.fallbackChannelId : null;
-
+  const selected = settings.primaryChannelId;
   const issues: SearchPolicyIssue[] = [];
-  const disabled = new Set<SearchAdapterType>();
-  for (const channelId of new Set([primary, fallback])) {
-    if (channelId === null) {
-      continue;
-    }
-    const channel = draft.channels.find((row) => row.id === channelId);
-    if (channel && !channel.enabled) {
-      disabled.add(channelId);
-      issues.push({ channelId, code: "channel_in_use" });
-    }
-  }
-  // A selection that is missing or not valid now cannot serve.
-  if (primary === null) {
-    if (settings.enabled) {
-      issues.push({ code: "primary_unavailable" });
-    }
-  } else if (!states[primary]?.valid && !disabled.has(primary)) {
-    issues.push({ code: "primary_unavailable" });
-  }
-  if (fallback === null) {
-    if (settings.fallbackEnabled) {
-      issues.push({ code: "fallback_unavailable" });
-    }
-  } else if (fallback === primary) {
-    issues.push({ code: "fallback_same_channel" });
-  } else if (!states[fallback]?.valid && !disabled.has(fallback)) {
-    issues.push({ code: "fallback_unavailable" });
+  if (settings.enabled && !(selected && states[selected]?.valid)) {
+    const channel = draft.channels.find((row) => row.id === selected);
+    issues.push(
+      channel && !channel.enabled
+        ? { channelId: channel.id, code: "channel_in_use" }
+        : { code: "primary_unavailable" }
+    );
   }
   for (const channel of draft.channels) {
-    if (
-      channel.credentialSource === "model-plugin" &&
-      channel.id !== "deepseek"
-    ) {
+    if (channel.credentialSource !== "dedicated") {
       issues.push({
         channelId: channel.id,
         code: "credential_source_not_allowed",
       });
     }
     if (channel.credentialRef !== null) {
-      const allowed =
-        channel.credentialSource === "model-plugin" &&
-        draft.credentialRefs[channel.credentialRef]?.providerKey ===
-          MODEL_PLUGIN_CREDENTIAL_PROVIDER_KEY;
-      if (!allowed) {
-        issues.push({
-          channelId: channel.id,
-          code: "credential_ref_not_allowed",
-        });
-      }
+      issues.push({
+        channelId: channel.id,
+        code: "credential_ref_not_allowed",
+      });
     }
   }
   return issues;

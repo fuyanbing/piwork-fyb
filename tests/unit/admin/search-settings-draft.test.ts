@@ -1,41 +1,45 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildSearchServicePatch,
+  buildSearchSwitchPatch,
+  searchServiceState,
+  searchSwitchSummary,
+  selectSearchService,
+} from "@/lib/admin/search-service-selection";
+import {
   buildSearchSettingsPatch,
   draftFromView,
-  isSearchChannelDirty,
-  type SearchChannelDraft,
   type SearchSettingsDraft,
 } from "@/lib/admin/search-settings-draft";
 import { searchSettingsPatchSchema } from "@/lib/admin/search-settings-schema";
-import {
-  type SearchChannelView,
-  type SearchSettingsView,
-  searchSettingsViewSchema,
+import type {
+  SearchChannelView,
+  SearchSettingsView,
 } from "@/lib/admin/search-settings-view";
 
-/**
- * The draft of the admin form (design doc §4.3): what the browser holds
- * before "save", and the one request that saves it.
- */
+/** A search service is identified by the UUID of its package installation. */
+const DEEPSEEK = "10000000-0000-4000-8000-000000000001";
+const TAVILY = "10000000-0000-4000-8000-000000000002";
+const BRAVE = "10000000-0000-4000-8000-000000000003";
+const EXA = "10000000-0000-4000-8000-000000000004";
+const UNINSTALLED = "10000000-0000-4000-8000-0000000000ff";
 
-const PLUGIN_ID = "00000000-0000-4000-8000-0000000000b1";
-const CAPABILITIES = {
-  expandsBracketedQuery: false,
-  hasPublishedDates: true,
-  internalRetry: "none",
-  maxExternalRequests: 1,
-  maxQueryLength: 500,
-  recency: "strict",
-  timeoutMs: 12_000,
-} as const;
-
-type ChannelId = keyof SearchSettingsDraft["channels"];
-
-function channel(overrides: Partial<SearchChannelView>): SearchChannelView {
+function service(
+  id: string,
+  overrides: Partial<SearchChannelView> = {}
+): SearchChannelView {
   return {
     access: "ready",
-    capabilities: CAPABILITIES,
+    capabilities: {
+      expandsBracketedQuery: false,
+      hasPublishedDates: true,
+      internalRetry: "none",
+      maxExternalRequests: 1,
+      maxQueryLength: 500,
+      recency: "strict",
+      timeoutMs: 12_000,
+    },
     credential: { ref: null, source: "dedicated", status: "missing" },
     diagnostic: {
       durationMs: null,
@@ -43,320 +47,241 @@ function channel(overrides: Partial<SearchChannelView>): SearchChannelView {
       status: "untested",
       testedAt: null,
     },
-    enabled: false,
-    id: "tavily",
-    providers: [],
+    enabled: true,
+    id,
+    modelCredential: false,
+    name: id,
     publicConfig: {},
-    reason: "channel_disabled",
+    reason: "credential_unavailable",
+    registrationUrl: "https://provider.org/",
     revision: 0,
     valid: false,
     ...overrides,
   };
 }
 
-const VIEW: SearchSettingsView = {
-  channels: [
-    channel({
-      credential: { ref: null, source: "dedicated", status: "configured" },
-      enabled: true,
-      id: "deepseek",
-      reason: null,
-      revision: 2,
-      valid: true,
-    }),
-    channel({ id: "tavily" }),
-    channel({
-      access: "incomplete",
-      id: "pi-web-access-mcp",
-      providers: ["brave", "deepseek", "exa", "tavily"],
-    }),
-  ],
-  credentialRefs: [
-    {
-      credentialsConfigured: true,
-      displayName: "DeepSeek",
-      enabled: true,
-      id: PLUGIN_ID,
-    },
-  ],
-  policy: {
-    enabled: true,
-    fallbackChannelId: null,
-    fallbackEnabled: false,
-    primaryChannelId: "deepseek",
-  },
+const configuredKey = {
+  ref: null,
+  source: "dedicated",
+  status: "configured",
+} as const;
+const savedTavily = service(TAVILY, {
+  credential: configuredKey,
+  name: "Tavily",
+  reason: null,
+  valid: true,
+});
+/** A saved key that cannot serve right now. */
+const brokenBrave = service(BRAVE, {
+  credential: configuredKey,
+  name: "Brave",
+  valid: false,
+});
+
+const view: SearchSettingsView = {
+  channels: [DEEPSEEK, TAVILY, BRAVE, EXA].map((id) => service(id)),
+  credentialRefs: [],
+  policy: { enabled: false, primaryChannelId: null },
   revision: 3,
-  status: "ready",
-  updatedAt: "2026-12-01T00:00:00.000Z",
+  status: "disabled",
+  updatedAt: null,
 };
+const draftOf = (source: SearchSettingsView): SearchSettingsDraft =>
+  draftFromView(source);
 
-function withChannel(
-  draft: SearchSettingsDraft,
-  id: ChannelId,
-  change: Partial<SearchChannelDraft>
-): SearchSettingsDraft {
-  return {
-    ...draft,
-    channels: { ...draft.channels, [id]: { ...draft.channels[id], ...change } },
-  };
-}
-
-/** The request of a changed draft, checked against the contract the API parses. */
-function patchOf(draft: SearchSettingsDraft, base: SearchSettingsView = VIEW) {
-  const patch = buildSearchSettingsPatch(base, draft);
-  assert.ok(patch, "the draft changes something");
-  return searchSettingsPatchSchema.parse(patch);
-}
-
-test("the fixture is a view the admin page would accept", () => {
-  assert.equal(searchSettingsViewSchema.safeParse(VIEW).success, true);
-});
-
-test("a draft starts from the saved view and asks for nothing until something changes", () => {
-  const draft = draftFromView(VIEW);
-  assert.equal(draft.enabled, true);
-  assert.equal(draft.primaryChannelId, "deepseek");
-  assert.equal(draft.fallbackEnabled, false);
-  assert.equal(draft.fallbackChannelId, "");
-  assert.deepEqual(Object.keys(draft.channels).sort(), [
-    "deepseek",
-    "pi-web-access-mcp",
-    "tavily",
-  ]);
-  assert.equal(draft.channels.deepseek.enabled, true);
-  assert.equal(draft.channels.deepseek.credentialSource, "dedicated");
-  // A key is never sent back to the browser, so a draft never starts with one.
-  for (const entry of Object.values(draft.channels)) {
-    assert.equal(entry.replacement, "");
-    assert.equal(entry.clearCredential, false);
-  }
-  assert.equal(buildSearchSettingsPatch(VIEW, draft), null);
-});
-
-test("editing the policy is one request with every channel and the revision it started from", () => {
-  const draft = draftFromView(VIEW);
-  const patch = patchOf({
-    ...draft,
-    fallbackChannelId: "tavily",
-    fallbackEnabled: true,
-  });
-  assert.deepEqual(patch.settings, {
-    enabled: true,
-    fallbackChannelId: "tavily",
-    fallbackEnabled: true,
-    primaryChannelId: "deepseek",
-  });
+test("unchanged drafts do not save; service selection saves only policy", () => {
+  const draft = draftOf(view);
+  assert.equal(buildSearchSettingsPatch(view, draft), null);
+  const patch = buildSearchSettingsPatch(
+    view,
+    selectSearchService(draft, BRAVE)
+  );
+  assert.ok(patch);
   assert.equal(patch.expectedRevision, 3);
-  // Every channel travels with every save, so a channel nobody touched gets
-  // its row with the first one and can be tested.
-  assert.deepEqual(
-    patch.channels.map((saved) => [saved.id, saved.credential.action]),
-    [
-      ["deepseek", "keep"],
-      ["tavily", "keep"],
-      ["pi-web-access-mcp", "keep"],
-    ]
-  );
-  // An unchanged channel repeats exactly what is saved.
-  assert.deepEqual(patch.channels[1], {
-    credential: { action: "keep" },
-    credentialRef: null,
-    credentialSource: "dedicated",
-    enabled: false,
-    id: "tavily",
-    publicConfig: {},
-  });
+  assert.equal(patch.settings.primaryChannelId, BRAVE);
+  assert.deepEqual(patch.channels, []);
 });
-
-test("an edit to one channel travels with it; the others stay as saved and are not dirty", () => {
-  const draft = withChannel(draftFromView(VIEW), "tavily", { enabled: true });
-  const patch = patchOf(draft);
+test("new keys only travel with their own service, empty input keeps and clearing is explicit", () => {
+  const draft = selectSearchService(draftOf(view), BRAVE);
+  draft.channels[BRAVE].replacement = "brave-only-key";
+  const exa = selectSearchService(draft, EXA);
+  assert.equal(exa.channels[EXA].replacement, "");
+  const patch = buildSearchSettingsPatch(view, exa);
+  assert.ok(patch);
+  assert.equal(patch.channels.length, 1);
+  assert.equal(patch.channels[0].id, BRAVE);
+  assert.deepEqual(patch.channels[0].credential, {
+    action: "replace",
+    apiKey: "brave-only-key",
+  });
+  assert.equal(searchSettingsPatchSchema.safeParse(patch).success, true);
+  draft.channels[BRAVE].replacement = "";
+  draft.channels[BRAVE].clearCredential = true;
   assert.deepEqual(
-    patch.channels.map((saved) => saved.enabled),
-    [true, true, false]
+    buildSearchSettingsPatch(view, draft)?.channels[0].credential,
+    { action: "clear" }
   );
-  const [deepseek, tavily] = VIEW.channels;
-  assert.ok(deepseek && tavily);
-  assert.equal(isSearchChannelDirty(tavily, draft.channels.tavily), true);
-  assert.equal(isSearchChannelDirty(deepseek, draft.channels.deepseek), false);
-  // Saving a channel unchanged leaves its revision alone on the server.
+});
+test("registry-only choices and unsupported requests are rejected", () => {
+  const draft = draftOf(view);
+  assert.equal(selectSearchService(draft, "unknown"), draft);
+  const patch = buildSearchSettingsPatch(
+    view,
+    selectSearchService(draft, TAVILY)
+  );
+  assert.ok(patch);
   assert.equal(
-    isSearchChannelDirty(deepseek, draftFromView(VIEW).channels.deepseek),
+    searchSettingsPatchSchema.safeParse({
+      ...patch,
+      settings: { ...patch.settings, extra: true },
+    }).success,
+    false
+  );
+  assert.equal(
+    searchSettingsPatchSchema.safeParse({
+      ...patch,
+      settings: { ...patch.settings, primaryChannelId: "tavily" },
+    }).success,
+    false,
+    "a service is an installation UUID, not a name"
+  );
+  assert.equal(
+    searchSettingsPatchSchema.safeParse({
+      ...patch,
+      channels: [
+        {
+          ...patch.channels[0],
+          credential: { action: "keep" },
+          credentialRef: null,
+          credentialSource: "dedicated",
+          enabled: true,
+          id: BRAVE,
+          publicConfig: { endpoint: "https://example.org" },
+        },
+      ],
+    }).success,
     false
   );
 });
-
-test("credential intents are explicit: an empty box keeps, text replaces, only the flag clears", () => {
-  const base = draftFromView(VIEW);
-  // An empty key box is not a change, whether or not a key is saved.
+test("one service's dialog saves only that service; only enabling moves the policy", () => {
+  const edit = draftOf(view).channels[TAVILY];
+  edit.replacement = "tavily-only-key";
+  const credential = buildSearchServicePatch(view, TAVILY, edit, "credential");
+  assert.deepEqual(credential?.settings, {
+    enabled: false,
+    primaryChannelId: null,
+  });
+  assert.equal(credential?.channels.length, 1);
+  assert.equal(credential?.channels[0].id, TAVILY);
+  assert.equal(searchSettingsPatchSchema.safeParse(credential).success, true);
+  // Saving before a diagnostic is the same request.
+  assert.deepEqual(
+    buildSearchServicePatch(view, TAVILY, edit, "test"),
+    credential
+  );
+  assert.deepEqual(buildSearchServicePatch(view, TAVILY, edit, "enable"), {
+    channels: credential?.channels,
+    expectedRevision: 3,
+    settings: { enabled: true, primaryChannelId: TAVILY },
+  });
+  // Nothing edited: there is nothing to save.
   assert.equal(
-    buildSearchSettingsPatch(
-      VIEW,
-      withChannel(
-        withChannel(base, "tavily", { replacement: "" }),
-        "deepseek",
-        {
-          replacement: "",
-        }
-      )
+    buildSearchServicePatch(
+      view,
+      TAVILY,
+      draftOf(view).channels[TAVILY],
+      "credential"
     ),
     null
   );
-
-  const replaced = patchOf(
-    withChannel(base, "tavily", { replacement: "tvly-new" })
-  );
-  assert.deepEqual(replaced.channels[1]?.credential, {
-    action: "replace",
-    apiKey: "tvly-new",
-  });
-
-  const cleared = patchOf(
-    withChannel(base, "deepseek", { clearCredential: true })
-  );
-  assert.deepEqual(cleared.channels[0]?.credential, { action: "clear" });
-
-  // Typed text is the stronger intent if a clear was still pending.
-  const both = patchOf(
-    withChannel(base, "deepseek", {
-      clearCredential: true,
-      replacement: "sk-new",
-    })
-  );
-  assert.deepEqual(both.channels[0]?.credential, {
-    action: "replace",
-    apiKey: "sk-new",
-  });
-});
-
-test("the source decides what is sent: a reference belongs to a reused model credential only", () => {
-  const base = draftFromView(VIEW);
-  const reused = patchOf(
-    withChannel(base, "deepseek", {
-      credentialRef: PLUGIN_ID,
-      credentialSource: "model-plugin",
-    })
-  );
-  assert.equal(reused.channels[0]?.credentialRef, PLUGIN_ID);
-  assert.equal(reused.channels[0]?.credentialSource, "model-plugin");
-
-  // A dedicated source never carries a reference, whatever the draft holds.
-  const dedicated = patchOf(
-    withChannel(base, "deepseek", {
-      credentialRef: PLUGIN_ID,
-      credentialSource: "dedicated",
-      replacement: "sk-dedicated",
-    })
-  );
-  assert.equal(dedicated.channels[0]?.credentialRef, null);
-
-  // A referenced installation lends its own key: nothing is replaced or cleared.
-  const borrowed = patchOf(
-    withChannel(base, "deepseek", {
-      clearCredential: true,
-      credentialRef: PLUGIN_ID,
-      credentialSource: "model-plugin",
-      replacement: "sk-ignored",
-    })
-  );
-  assert.deepEqual(borrowed.channels[0]?.credential, { action: "keep" });
-});
-
-test("the plugin channel sends only a pinned provider and a package, never empty values", () => {
-  const base = draftFromView(VIEW);
-  const pinned = patchOf(
-    withChannel(base, "pi-web-access-mcp", { provider: "brave" })
-  );
-  assert.deepEqual(pinned.channels[2]?.publicConfig, { provider: "brave" });
-
-  const both = patchOf(
-    withChannel(base, "pi-web-access-mcp", {
-      packageName: "pi-web-access",
-      provider: "tavily",
-    })
-  );
-  assert.deepEqual(both.channels[2]?.publicConfig, {
-    package: "pi-web-access",
-    provider: "tavily",
-  });
-
-  // Key order is irrelevant: the same saved configuration is not a change.
-  const saved: SearchSettingsView = {
-    ...VIEW,
-    channels: [
-      VIEW.channels[0] as SearchChannelView,
-      VIEW.channels[1] as SearchChannelView,
-      channel({
-        id: "pi-web-access-mcp",
-        providers: ["brave", "deepseek", "exa", "tavily"],
-        publicConfig: { package: "pi-web-access", provider: "tavily" },
-      }),
-    ],
-  };
-  const draft = draftFromView(saved);
+  // A service the settings endpoint did not report cannot be saved.
   assert.equal(
-    isSearchChannelDirty(
-      saved.channels[2] as SearchChannelView,
-      draft.channels["pi-web-access-mcp"]
-    ),
-    false
+    buildSearchServicePatch(view, UNINSTALLED, edit, "credential"),
+    null
   );
-  assert.equal(buildSearchSettingsPatch(saved, draft), null);
 });
-
-test("a never-saved view yields the first save: revision 0 and a policy built from defaults", () => {
-  const empty: SearchSettingsView = {
-    ...VIEW,
-    channels: VIEW.channels.map((row) =>
-      channel({
-        ...row,
-        credential: { ref: null, source: "dedicated", status: "missing" },
-        enabled: false,
-        reason: "channel_disabled",
-        revision: 0,
-        valid: false,
-      })
-    ),
-    policy: null,
-    revision: 0,
-    status: "disabled",
-    updatedAt: null,
+test("the switch saves the policy alone and keeps the selection and the keys", () => {
+  const off = { ...view, policy: { enabled: false, primaryChannelId: BRAVE } };
+  assert.equal(buildSearchSwitchPatch(view, false), null);
+  assert.deepEqual(buildSearchSwitchPatch(off, true), {
+    channels: [],
+    expectedRevision: 3,
+    settings: { enabled: true, primaryChannelId: BRAVE },
+  });
+  const on = { ...off, policy: { enabled: true, primaryChannelId: BRAVE } };
+  assert.deepEqual(buildSearchSwitchPatch(on, false)?.settings, {
+    enabled: false,
+    primaryChannelId: BRAVE,
+  });
+  assert.equal(buildSearchSwitchPatch(on, true), null);
+});
+test("switched on with nothing selected, the switch takes the first service that can serve", () => {
+  // Services an admin only saved and tested: keys are kept, nothing is selected.
+  const unselected: SearchSettingsView = {
+    ...view,
+    channels: [service(DEEPSEEK), brokenBrave, savedTavily],
   };
-  const draft = draftFromView(empty);
-  assert.equal(draft.enabled, false);
-  assert.equal(draft.primaryChannelId, "");
-  // A form that was never saved is not dirty just because no policy exists.
-  assert.equal(buildSearchSettingsPatch(empty, draft), null);
-  const patch = patchOf(
-    withChannel(
-      { ...draft, enabled: true, primaryChannelId: "deepseek" },
-      "deepseek",
-      { enabled: true, replacement: "sk-first" }
-    ),
-    empty
+  assert.deepEqual(buildSearchSwitchPatch(unselected, true), {
+    channels: [],
+    expectedRevision: 3,
+    settings: { enabled: true, primaryChannelId: TAVILY },
+  });
+  // A selection the page no longer knows (its package is gone) is not kept.
+  const gone = {
+    ...unselected,
+    policy: { enabled: false, primaryChannelId: UNINSTALLED },
+  };
+  assert.equal(
+    buildSearchSwitchPatch(gone, true)?.settings.primaryChannelId,
+    TAVILY
   );
-  assert.equal(patch.expectedRevision, 0);
-  assert.deepEqual(patch.settings, {
+  // Nothing can serve: the request still goes out, and the server refuses it.
+  assert.deepEqual(buildSearchSwitchPatch(view, true)?.settings, {
     enabled: true,
-    fallbackChannelId: null,
-    fallbackEnabled: false,
-    primaryChannelId: "deepseek",
-  });
-  assert.deepEqual(patch.channels[0]?.credential, {
-    action: "replace",
-    apiKey: "sk-first",
+    primaryChannelId: null,
   });
 });
-
-test("the request expects the revision of the view the draft started from", () => {
-  const draft = draftFromView(VIEW);
-  const movedOn: SearchSettingsView = { ...VIEW, revision: 4 };
-  // The page may have refreshed its view; the draft still speaks for revision
-  // 3, so the server reports a conflict instead of being overwritten.
-  assert.equal(buildSearchSettingsPatch(VIEW, draft), null);
-  assert.equal(patchOf({ ...draft, enabled: false }, VIEW).expectedRevision, 3);
+test("a service is in use, needs attention, is configured or not configured", () => {
+  const on = (id: string) => ({ enabled: true, primaryChannelId: id });
+  assert.equal(searchServiceState(savedTavily, on(TAVILY)), "active");
+  assert.equal(searchServiceState(brokenBrave, on(BRAVE)), "attention");
+  assert.equal(searchServiceState(savedTavily, on(BRAVE)), "configured");
+  assert.equal(searchServiceState(service(EXA), on(TAVILY)), "unconfigured");
   assert.equal(
-    patchOf({ ...draft, enabled: false }, movedOn).expectedRevision,
-    4
+    searchServiceState(savedTavily, {
+      enabled: false,
+      primaryChannelId: TAVILY,
+    }),
+    "configured"
+  );
+  assert.equal(searchServiceState(savedTavily, null), "configured");
+});
+test("the switch reports the saved policy, never a draft", () => {
+  assert.deepEqual(searchSwitchSummary(view), { enabled: false });
+  const active: SearchSettingsView = {
+    ...view,
+    channels: [savedTavily, brokenBrave],
+    policy: { enabled: true, primaryChannelId: TAVILY },
+  };
+  assert.deepEqual(searchSwitchSummary(active), {
+    enabled: true,
+    serviceName: "Tavily",
+    state: "ready",
+  });
+  assert.deepEqual(
+    searchSwitchSummary({
+      ...active,
+      policy: { enabled: true, primaryChannelId: BRAVE },
+    }),
+    { enabled: true, serviceName: "Brave", state: "attention" }
+  );
+  // The selected service was uninstalled: switched on, but nothing serves.
+  assert.deepEqual(
+    searchSwitchSummary({
+      ...active,
+      channels: [savedTavily],
+      policy: { enabled: true, primaryChannelId: BRAVE },
+    }),
+    { enabled: true, serviceName: null, state: "attention" }
   );
 });

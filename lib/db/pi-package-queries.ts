@@ -1,12 +1,14 @@
 import "server-only";
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { ChatbotError } from "../errors";
 import { getDb } from "./client";
 import {
   type PiPackageRecord,
   type PiPackageResourceSummary,
   piPackage,
+  searchChannel,
+  searchSettings,
 } from "./schema";
 
 const db = getDb();
@@ -49,6 +51,32 @@ export function getSystemPiPackage(): Promise<PiPackageRecord | null> {
   });
 }
 
+export function getPiPackageByName(
+  name: string
+): Promise<PiPackageRecord | null> {
+  return wrapDatabase(async () => {
+    const [record] = await db
+      .select()
+      .from(piPackage)
+      .where(eq(piPackage.name, name))
+      .limit(1);
+    return record ?? null;
+  });
+}
+
+/**
+ * Marks the configuration of a search service as changed, so a diagnostic
+ * that tested the previous declaration reads as outdated.
+ */
+export function bumpSearchChannelRevision(packageId: string): Promise<void> {
+  return wrapDatabase(async () => {
+    await db
+      .update(searchChannel)
+      .set({ revision: sql`${searchChannel.revision}+1` })
+      .where(eq(searchChannel.id, packageId));
+  });
+}
+
 export function createPiPackage(input: {
   createdBy: string | null;
   installedPath: string;
@@ -88,11 +116,54 @@ export function updatePiPackage(
 }
 
 export function deletePiPackage(source: string): Promise<boolean> {
-  return wrapDatabase(async () => {
-    const [record] = await db
-      .delete(piPackage)
+  return wrapDatabase(async () =>
+    db.transaction(async (tx) => {
+      const [pkg] = await tx
+        .select()
+        .from(piPackage)
+        .where(eq(piPackage.source, source))
+        .for("update");
+      if (!pkg) {
+        return false;
+      }
+      await tx
+        .update(searchSettings)
+        .set({
+          enabled: false,
+          primaryChannelId: null,
+          revision: sql`${searchSettings.revision}+1`,
+        })
+        .where(eq(searchSettings.primaryChannelId, pkg.id));
+      await tx.delete(piPackage).where(eq(piPackage.id, pkg.id));
+      return true;
+    })
+  );
+}
+
+/** Revoke search before disk cleanup, retaining the package record for retry. */
+export async function revokePiPackageSearch(source: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [pkg] = await tx
+      .select()
+      .from(piPackage)
       .where(eq(piPackage.source, source))
-      .returning();
-    return record !== undefined;
+      .for("update");
+    if (!pkg) {
+      return;
+    }
+    await tx
+      .update(searchSettings)
+      .set({
+        enabled: false,
+        primaryChannelId: null,
+        revision: sql`${searchSettings.revision}+1`,
+      })
+      .where(eq(searchSettings.primaryChannelId, pkg.id));
+    await tx.delete(searchChannel).where(eq(searchChannel.id, pkg.id));
+    const { webSearch: _removed, ...summary } = pkg.resourceSummary;
+    await tx
+      .update(piPackage)
+      .set({ resourceSummary: summary })
+      .where(eq(piPackage.id, pkg.id));
   });
 }

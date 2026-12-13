@@ -35,19 +35,17 @@ test("the capability view summarizes the policy the way the admin page describes
       searchChannel({ id: "tavily" }),
     ],
     settings: searchSettings({
-      fallbackChannelId: "tavily",
-      fallbackEnabled: true,
     }),
   };
   harness.credentials.add("tavily");
-  const degraded = await loadSearchCapability(harness.deps);
-  assert.equal(degraded.capable, true);
+  const legacy = await loadSearchCapability(harness.deps);
+  assert.equal(legacy.capable, false);
   assert.equal(
-    degraded.status,
-    "degraded",
-    "the fallback serves; the primary needs attention"
+    legacy.status,
+    "unconfigured",
+    "an old backup does not make the feature available"
   );
-  assert.deepEqual(degraded.channels, {
+  assert.deepEqual(legacy.channels, {
     deepseek: { reason: "channel_disabled", valid: false },
     tavily: { reason: null, valid: true },
   });
@@ -72,11 +70,11 @@ test("plugin access is part of being valid, and secrets never enter the view", a
     policy: {
       channels: [
         searchChannel({
-          id: "pi-web-access-mcp",
+          id: "brave",
           publicConfig: { provider: "brave" },
         }),
       ],
-      settings: searchSettings({ primaryChannelId: "pi-web-access-mcp" }),
+      settings: searchSettings({ primaryChannelId: "brave" }),
     },
   });
   assert.equal((await loadSearchCapability(harness.deps)).status, "ready");
@@ -84,7 +82,7 @@ test("plugin access is part of being valid, and secrets never enter the view", a
   const missing = await loadSearchCapability(harness.deps);
   assert.equal(missing.capable, false);
   assert.equal(
-    missing.channels["pi-web-access-mcp"]?.reason,
+    missing.channels["brave"]?.reason,
     "search_unconfigured"
   );
   assert.ok(
@@ -112,7 +110,7 @@ test("credentials are not decrypted for a channel that is already unusable", asy
   assert.equal(
     view.capable,
     false,
-    "a disabled primary and an incomplete fallback serve nothing"
+    "a disabled selected service makes search unavailable"
   );
   assert.deepEqual(
     resolved,
