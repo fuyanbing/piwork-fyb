@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "piwork-llm-openrouter",
+  "provider": "openrouter",
+  "name": "OpenRouter",
+  "version": "1.0.0",
+  "description": {
+    "zh-CN": "OpenRouter 聚合平台：统一接入商用与开源对话模型，支持思考模式、工具调用与视觉理解",
+    "en": "OpenRouter aggregator: commercial and open-source chat models behind one API, with thinking mode, tool calling, and vision"
+  },
+  "runtime": {
+    "language": "typescript",
+    "node": ">=22.19.0",
+    "source": "src/index.ts",
+    "entry": "dist/index.js"
+  },
+  "capabilities": ["llm"],
+  "permissions": {
+    "network": ["openrouter.ai"],
+    "filesystem": "none",
+    "environment": []
+  },
+  "assets": {
+    "icon": "assets/icon.svg",
+    "iconDark": "assets/icon-dark.svg"
+  }
+}
