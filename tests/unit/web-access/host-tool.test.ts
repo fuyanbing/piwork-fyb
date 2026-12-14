@@ -50,7 +50,7 @@ const ADAPTER_RESULT = {
 };
 const RESPONSE: SearchResponse = {
   channel: "deepseek",
-      hasPublishedDates: true,
+  hasPublishedDates: true,
   provider: "deepseek",
   recency: "approximate",
   results: [SOURCE],
@@ -154,7 +154,12 @@ test("the tool text states the limits of the channel that served the call", () =
   );
   assert.equal(
     /Note:/.test(
-      webSearchResultText({ ...plugin, hasPublishedDates: true, channel: "tavily", recency: "none" })
+      webSearchResultText({
+        ...plugin,
+        channel: "tavily",
+        hasPublishedDates: true,
+        recency: "none",
+      })
     ),
     false,
     "no limit to report, no note"

@@ -34,8 +34,7 @@ test("the capability view summarizes the policy the way the admin page describes
       searchChannel({ enabled: false }),
       searchChannel({ id: "tavily" }),
     ],
-    settings: searchSettings({
-    }),
+    settings: searchSettings({}),
   };
   harness.credentials.add("tavily");
   const legacy = await loadSearchCapability(harness.deps);
@@ -81,10 +80,7 @@ test("plugin access is part of being valid, and secrets never enter the view", a
   harness.accessReady.clear();
   const missing = await loadSearchCapability(harness.deps);
   assert.equal(missing.capable, false);
-  assert.equal(
-    missing.channels["brave"]?.reason,
-    "search_unconfigured"
-  );
+  assert.equal(missing.channels.brave?.reason, "search_unconfigured");
   assert.ok(
     !JSON.stringify(missing).includes("key-"),
     "resolved keys stay inside the resolver"
@@ -96,7 +92,7 @@ test("credentials are not decrypted for a channel that is already unusable", asy
     policy: {
       channels: [
         searchChannel({ enabled: false }),
-        searchChannel({ credentialSource: "model-plugin", id: "tavily" }),
+        searchChannel({ id: "not-installed" }),
       ],
       settings: searchSettings(),
     },
