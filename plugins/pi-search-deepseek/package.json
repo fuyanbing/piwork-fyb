@@ -1,0 +1,43 @@
+{
+  "name": "pi-search-deepseek",
+  "version": "1.0.0",
+  "description": "DeepSeek web search for piwork",
+  "homepage": "https://platform.deepseek.com/",
+  "keywords": [
+    "pi-package",
+    "piwork-web-search"
+  ],
+  "pi": {
+    "extensions": []
+  },
+  "piwork": {
+    "webSearch": {
+      "name": "DeepSeek",
+      "registrationUrl": "https://platform.deepseek.com/",
+      "request": {
+        "method": "POST",
+        "endpoint": "https://api.deepseek.com/v1/tools/search",
+        "auth": "bearer",
+        "query": "query",
+        "originalQuery": "ori_question",
+        "limit": "count",
+        "maxQueryLength": 128,
+        "recency": {
+          "kind": "query-date"
+        }
+      },
+      "response": {
+        "items": [
+          "results"
+        ],
+        "title": "title",
+        "url": "url",
+        "snippet": [
+          "summary",
+          "snippet"
+        ],
+        "date": "date"
+      }
+    }
+  }
+}

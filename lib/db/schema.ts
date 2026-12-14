@@ -231,6 +231,7 @@ export type McpServerRecord = InferSelectModel<typeof mcpServer>;
 
 /** pi 包资源清点计数（extensions 仅清点待运行时，不执行） */
 export type PiPackageResourceSummary = {
+  webSearch?: import("@/lib/pi-packages/web-search").WebSearchManifest;
   extensions: number;
   prompts: number;
   skills: number;
@@ -258,9 +259,13 @@ export const piPackage = pgTable("PiPackage", {
   resourceSummary: json("resourceSummary")
     .$type<PiPackageResourceSummary>()
     .notNull(),
-  /** "npm:<name>[@<version>]" 或本地绝对路径（仅开发/测试） */
+  /**
+   * "bundled:<name>" for a built-in search service, "upload:<name>@<version>"
+   * for an uploaded search plugin, "npm:<name>[@<version>]", or an absolute
+   * path in development and tests.
+   */
   source: varchar("source", { length: 256 }).notNull().unique(),
-  /** 旧系统插件（pi-mcp-adapter）标记；退役清理后不再有新记录 */
+  /** Provided by piwork itself and never removable: a built-in search service. */
   system: boolean("system").notNull().default(false),
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   version: varchar("version", { length: 64 }).notNull().default(""),
@@ -876,3 +881,76 @@ export const desktopLoginGrant = pgTable("DesktopLoginGrant", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
 });
+
+export type { SearchAdapterType } from "../search/adapter-types";
+
+/** Singleton policy for platform-managed web search; the only runtime source of truth. */
+export const searchSettings = pgTable("SearchSettings", {
+  enabled: boolean("enabled").notNull().default(false),
+  id: varchar("id", { length: 32 }).primaryKey().notNull(),
+  primaryChannelId: varchar("primaryChannelId", { length: 36 }),
+  revision: integer("revision").notNull().default(0),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  updatedBy: uuid("updatedBy").references(() => user.id, {
+    onDelete: "set null",
+  }),
+});
+
+/** One dedicated credential configuration per installed Pi search package. */
+export const searchChannel = pgTable("SearchChannel", {
+  credentialRef: uuid("credentialRef").references(
+    (): AnyPgColumn => modelProviderPlugin.id,
+    { onDelete: "set null" }
+  ),
+  credentialSource: varchar("credentialSource", {
+    enum: ["dedicated", "model-plugin"],
+  })
+    .notNull()
+    .default("dedicated"),
+  /** Monotonic per credential change; diagnostics record the version they tested. */
+  credentialVersion: integer("credentialVersion").notNull().default(0),
+  enabled: boolean("enabled").notNull().default(false),
+  encryptedCredentials: text("encryptedCredentials"),
+  id: uuid("id")
+    .primaryKey()
+    .notNull()
+    .references(() => piPackage.id, { onDelete: "cascade" }),
+  publicConfig: json("publicConfig")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
+  /** Bumps on configuration changes only; diagnostics never touch it. */
+  revision: integer("revision").notNull().default(0),
+  testDurationMs: integer("testDurationMs"),
+  testErrorCode: varchar("testErrorCode", { length: 64 }),
+  testedAt: timestamp("testedAt"),
+  testedCredentialVersion: integer("testedCredentialVersion"),
+  testedRevision: integer("testedRevision"),
+  testStatus: varchar("testStatus", { enum: ["passed", "failed"] }),
+});
+
+export type SearchChannelRecord = InferSelectModel<typeof searchChannel>;
+
+/** Per-attempt metadata for managed web search; never query text, result bodies or credentials. */
+export const searchCallRecord = pgTable(
+  "SearchCallRecord",
+  {
+    actualProvider: varchar("actualProvider", { length: 64 }),
+    attempt: integer("attempt").notNull(),
+    channelId: varchar("channelId", { length: 36 }),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    durationMs: integer("durationMs").notNull(),
+    errorCode: varchar("errorCode", { length: 64 }),
+    externalRequests: integer("externalRequests"),
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    lane: varchar("lane", { length: 32 }).notNull(),
+    policyRevision: integer("policyRevision").notNull(),
+    resultCount: integer("resultCount").notNull(),
+    runId: varchar("runId", { length: 64 }).notNull(),
+    status: varchar("status", { enum: ["passed", "failed"] }).notNull(),
+    toolCallId: varchar("toolCallId", { length: 128 }),
+  },
+  (table) => ({
+    createdIdx: index("SearchCallRecord_created_idx").on(table.createdAt),
+  })
+);

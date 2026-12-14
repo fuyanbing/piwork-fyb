@@ -1,0 +1,54 @@
+{
+  "name": "pi-search-tavily",
+  "version": "1.0.0",
+  "description": "Tavily web search for piwork",
+  "homepage": "https://app.tavily.com/",
+  "keywords": [
+    "pi-package",
+    "piwork-web-search"
+  ],
+  "pi": {
+    "extensions": []
+  },
+  "piwork": {
+    "webSearch": {
+      "name": "Tavily",
+      "registrationUrl": "https://app.tavily.com/",
+      "request": {
+        "method": "POST",
+        "endpoint": "https://api.tavily.com/search",
+        "auth": "bearer",
+        "query": "query",
+        "limit": "max_results",
+        "fixed": {
+          "include_answer": false,
+          "include_images": false,
+          "include_raw_content": false,
+          "include_published_date": true,
+          "search_depth": "basic"
+        },
+        "recency": {
+          "kind": "enum",
+          "field": "time_range",
+          "values": {
+            "day": "day",
+            "week": "week",
+            "month": "month",
+            "year": "year"
+          }
+        }
+      },
+      "response": {
+        "items": [
+          "results"
+        ],
+        "title": "title",
+        "url": "url",
+        "snippet": [
+          "content"
+        ],
+        "date": "published_date"
+      }
+    }
+  }
+}

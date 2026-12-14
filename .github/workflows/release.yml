@@ -12,6 +12,22 @@ permissions:
 jobs:
   build-release:
     runs-on: ubuntu-latest
+    services:
+      # Only the database-backed search test uses it; the build below still
+      # runs without POSTGRES_URL, as before.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: piwork_test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -31,6 +47,20 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # No lint gate yet: `pnpm check` still reports errors outside the search
+      # area. Add it back once the repository is clean.
+      - name: Test web search
+        run: pnpm test:search
+
+      - name: Test web search settings
+        run: pnpm test:search:settings
+
+      - name: Test web search settings against PostgreSQL
+        env:
+          PIWORK_PLUGIN_CREDENTIAL_KEY: ci-only-credential-key-0123456789
+          POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/piwork_test
+        run: pnpm test:search:settings:db
 
       - name: Build production app
         run: pnpm build

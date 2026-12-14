@@ -158,10 +158,10 @@ export async function createPiworkAgentSession(
         name: `piwork-model-bridge-${provider.id}`,
       })),
     ],
+    // 包扩展运行时默认开启:管理端安装的 pi 包 extensions 在本进程加载
+    // 执行(显式 factories 不受此开关影响)。
     // 工作区是隔离沙箱:AGENTS.md 等上下文文件不自动注入(与现状对齐)
     noContextFiles: true,
-    // 包扩展运行时默认开启:管理端安装的 pi 包 extensions 在本进程加载
-    // 执行(显式 factories 不受此开关影响)
     noExtensions: false,
     noPromptTemplates: true,
     // 切断 ~/.agents/skills 与 ~/.pi 全局技能泄漏;piwork 技能走自有管线

@@ -85,3 +85,29 @@ test("searchPiPackageCatalog 非 2xx 响应抛出错误", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("search filter requires both Pi and piwork search tags", async () => {
+  const stub = stubNpmSearch(
+    ["pi-package", "piwork-web-search", "both"].map((name) => ({
+      package: {
+        keywords:
+          name === "both" ? ["pi-package", "piwork-web-search"] : [name],
+        name,
+      },
+    })),
+    3
+  );
+  try {
+    const result = await searchPiPackageCatalog("web", 0, true);
+    assert.equal(
+      new URL(stub.requestedUrls[0]).searchParams.get("text"),
+      "keywords:piwork-web-search web"
+    );
+    assert.deepEqual(
+      result.items.map((item) => item.name),
+      ["both"]
+    );
+  } finally {
+    stub.restore();
+  }
+});

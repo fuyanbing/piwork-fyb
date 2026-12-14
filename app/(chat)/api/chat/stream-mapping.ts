@@ -86,6 +86,22 @@ export function runtimeEventToUIMessageChunks(
 
   if (event.type === "tool.completed") {
     return [
+      ...(event.search
+        ? [
+            {
+              data: {
+                sourceCount: event.search.sourceCount,
+                status: event.isError
+                  ? ("failed" as const)
+                  : event.search.sourceCount > 0
+                    ? ("completed" as const)
+                    : ("empty" as const),
+                toolCallId: event.toolCallId,
+              },
+              type: "data-web-search" as const,
+            },
+          ]
+        : []),
       {
         data: {
           ...(event.isError ? { isError: true } : {}),

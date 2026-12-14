@@ -21,8 +21,8 @@ function echoTool(): AgentTool {
 }
 
 // 扩展运行时默认开启:轻量会话不带工具白名单——平台自定义工具仍活跃、
-// 内建工具仍被 noTools:"builtin" 挡住;受管 agentDir 已安装的包(如本机
-// 的 pi-web-access)其扩展工具一并出现,故用包含式断言不依赖机器状态
+// 内建工具仍被 noTools:"builtin" 挡住;受管 agentDir 已安装的其他包其扩展
+// 照常出现。
 test("lightweight session keeps platform tools active and builtin tools off", async () => {
   const agent = await createPiworkAgentSession({
     appendSystemPrompt: [],

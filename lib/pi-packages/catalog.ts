@@ -48,12 +48,12 @@ function toCatalogItem(object: NpmSearchObject): PiCatalogItem {
 
 export async function searchPiPackageCatalog(
   query: string,
-  offset = 0
+  offset = 0,
+  searchOnly = false
 ): Promise<PiCatalogResult> {
   // keyword 限定 pi-package(画廊收录条件);q 为空也保留 keyword 基线
-  const text = query.trim()
-    ? `keywords:pi-package ${query.trim()}`
-    : "keywords:pi-package";
+  const keyword = searchOnly ? "piwork-web-search" : "pi-package";
+  const text = `keywords:${keyword} ${query.trim()}`.trim();
   // npm search 分页参数是 from;offset 会被忽略,导致翻页重复返回首页
   const url = `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(text)}&size=${CATALOG_PAGE_SIZE}&from=${offset}`;
   const response = await fetch(url, {
@@ -67,7 +67,14 @@ export async function searchPiPackageCatalog(
     total?: number;
   };
   return {
-    items: (payload.objects ?? []).map(toCatalogItem),
+    items: (payload.objects ?? [])
+      .map(toCatalogItem)
+      .filter(
+        (item) =>
+          !searchOnly ||
+          (item.keywords.includes("pi-package") &&
+            item.keywords.includes(keyword))
+      ),
     total: payload.total ?? 0,
   };
 }

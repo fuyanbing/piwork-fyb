@@ -1,0 +1,47 @@
+{
+  "name": "pi-search-exa",
+  "version": "1.0.0",
+  "description": "Exa web search for piwork",
+  "homepage": "https://dashboard.exa.ai/",
+  "keywords": [
+    "pi-package",
+    "piwork-web-search"
+  ],
+  "pi": {
+    "extensions": []
+  },
+  "piwork": {
+    "webSearch": {
+      "name": "Exa",
+      "registrationUrl": "https://dashboard.exa.ai/",
+      "request": {
+        "method": "POST",
+        "endpoint": "https://api.exa.ai/search",
+        "auth": "x-api-key",
+        "query": "query",
+        "limit": "numResults",
+        "fixed": {
+          "type": "auto",
+          "contents": {
+            "highlights": true
+          }
+        },
+        "recency": {
+          "kind": "iso-date",
+          "field": "startPublishedDate"
+        }
+      },
+      "response": {
+        "items": [
+          "results"
+        ],
+        "title": "title",
+        "url": "url",
+        "snippet": [
+          "highlights"
+        ],
+        "date": "publishedDate"
+      }
+    }
+  }
+}

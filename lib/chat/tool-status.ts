@@ -11,6 +11,7 @@ const LABEL_KEYS: Record<string, string> = {
   mcpScript: "toolStatus.mcpScript",
   platform_web_search: "toolStatus.platform_web_search",
   read: "toolStatus.read",
+  web_search: "toolStatus.platform_web_search",
   write: "toolStatus.write",
 };
 

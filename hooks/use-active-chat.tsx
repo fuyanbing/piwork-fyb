@@ -167,9 +167,13 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
         );
         return;
       }
-      if (dataPart.type === "data-delivered-file") {
-        // 由消息 parts 渲染（dataStream.write 无 id 时 SDK 会追加进 parts），
-        // 不进入全局 dataStream 数组。
+      if (
+        dataPart.type === "data-delivered-file" ||
+        dataPart.type === "data-web-source" ||
+        dataPart.type === "data-web-search"
+      ) {
+        // The SDK already appends these to message parts. They must not
+        // enter the artifact stream or initialize an unrelated artifact.
         return;
       }
       if (dataPart.type === "data-runtime-cursor") {

@@ -11,7 +11,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Next.js 16](https://img.shields.io/badge/Next.js_16-000000.svg?logo=nextdotjs&logoColor=white)](https://nextjs.org)
 [![React 19](https://img.shields.io/badge/React_19-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
-[![Pi Agent 1.8.0](https://img.shields.io/badge/Pi_Agent-1.8.0-7C3AED.svg)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
+[![Pi Agent 1.10.0](https://img.shields.io/badge/Pi_Agent-1.10.0-7C3AED.svg)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 [![Node >=22](https://img.shields.io/badge/node-%3E%3D22-339933.svg?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Stars](https://img.shields.io/github/stars/robotbird/piwork.svg?style=social)](https://github.com/robotbird/piwork/stargazers)
 
@@ -37,7 +37,7 @@
 - ⏰ **Scheduled tasks** — cron-style recurring agent tasks with run history
 - 🤝 **Chat collaboration** — share chats with teammates, live presence and typing indicators
 - 🏢 **Organization management** — members, departments, and roles with per-role model permissions and token quotas
-- 🔍 **Optional web search** — integrate [Tavily](https://tavily.com) as a platform-hosted search tool, or enable the [pi-web-access](https://github.com/nicobailon/pi-web-access) Pi package (keyless DuckDuckGo and more) via the extension runtime
+- 🔍 **Optional web search** — Five providers are built in, and more can be added by uploading a Pi search plugin. Supports dedicated credentials, connection tests and source links.
 - 🌐 **Internationalization** — English and Simplified Chinese UI
 
 <p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
@@ -142,13 +142,23 @@ PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dis
 
 </details>
 
+### Web search (optional)
+
+Web search is managed in one place: **Tools → Pi packages → Web search**. DeepSeek, Tavily, Brave, Exa and Google (SearchApi) ship with piwork: choose **Configure search**, enter the API key, then enable the service or switch to it. No service is enabled by default. Credentials are encrypted in the database and stay on the host. Chat, sandbox sessions and scheduled tasks share this configuration. Search stays off until a service is enabled.
+
+To add another provider, choose **Upload search plugin** on the same tab and upload its Pi search plugin package; no piwork release is needed. See the [package example](plugins/pi-search-searchapi/package.json).
+
+
 ### Testing
 
 ```bash
-pnpm exec tsc --noEmit   # type check
-pnpm test:unit           # unit tests
-pnpm test:runtime        # runtime tests
-pnpm test:runtime:db     # DB tests (needs local PostgreSQL)
+pnpm exec tsc --noEmit        # type check
+pnpm test:unit                # unit tests
+pnpm test:runtime             # runtime tests
+pnpm test:search              # web search: gateway, protocol and the package adapter
+pnpm test:search:settings     # web search: admin domain and search packages
+pnpm test:search:settings:db  # web search settings against PostgreSQL (needs a local database)
+pnpm test:runtime:db          # DB tests (needs local PostgreSQL)
 pnpm test                # Playwright E2E
 pnpm check               # lint (Biome via Ultracite)
 ```

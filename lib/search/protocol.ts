@@ -1,14 +1,33 @@
 import { z } from "zod";
+import type { SearchAdapterType } from "@/lib/db/schema";
 
-// Platform-owned names deliberately do not collide with pi-web-access/web_search.
+/** The one search tool every business session gets, whatever transport it runs on. */
 export const WEB_SEARCH_TOOL = "platform_web_search";
-/** pi-web-access plugin tool whose text output carries search result regions. */
-export const PI_WEB_ACCESS_SEARCH_TOOL = "web_search";
+
+/** A durable, display-only outcome of one search call. */
+export type WebSearchData = {
+  toolCallId: string;
+  status: "completed" | "failed" | "empty";
+  sourceCount: number;
+};
+export const SEARCH_RECENCY = ["day", "week", "month", "year"] as const;
+export type SearchRecency = (typeof SEARCH_RECENCY)[number];
+
+/** Platform bounds of one search; adapters may declare stricter limits. */
+export const SEARCH_MAX_QUERY_LENGTH = 500;
+export const SEARCH_MAX_RESULTS = 8;
+export const SEARCH_DEFAULT_RESULTS = 5;
+
 export const searchInputSchema = z
   .object({
-    limit: z.number().int().min(1).max(8).default(5),
-    query: z.string().trim().min(1).max(500),
-    recency: z.enum(["day", "week", "month", "year"]).optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(SEARCH_MAX_RESULTS)
+      .default(SEARCH_DEFAULT_RESULTS),
+    query: z.string().trim().min(1).max(SEARCH_MAX_QUERY_LENGTH),
+    recency: z.enum(SEARCH_RECENCY).optional(),
   })
   .strict();
 export type SearchInput = z.input<typeof searchInputSchema>;
@@ -20,8 +39,17 @@ export type SearchSource = {
   snippet: string;
 };
 export type SearchResult = SearchSource & { snippet: string };
+
+/** Time-filter semantics applied to one call; reported to the model. */
+export type AppliedRecency = "strict" | "approximate" | "unsupported" | "none";
+
 export type SearchResponse = {
-  provider: "tavily" | "deepseek";
+  hasPublishedDates?: boolean;
+  /** Channel (adapter type) that served the call. */
+  channel: SearchAdapterType;
+  /** Provider that served the call, as far as the adapter can confirm it. */
+  provider: string;
+  recency: AppliedRecency;
   results: SearchResult[];
 };
 
@@ -79,21 +107,14 @@ export function publicSourceUrl(value: unknown): string | undefined {
   }
 }
 
-/** Project only bounded source metadata from successful platform tool results.
- *
- * Two producers are recognized:
- * - `platform_web_search` (piwork): the bounded `details.sources` projection.
- * - pi-web-access `web_search`: the plugin's `structuredContent` results
- *   (title/url/snippet) first, with the result-text regions parsed by
- *   extractSearchSources as fallback; anything else is dropped.
+/** Project only bounded source metadata from a successful platform search.
+ * Results of any other tool are dropped: a third-party search tool never
+ * turns into source cards.
  */
 export function searchSources(
   toolName: string,
   result: unknown
 ): SearchSource[] {
-  if (toolName === PI_WEB_ACCESS_SEARCH_TOOL) {
-    return pluginSearchSources(result);
-  }
   if (toolName !== WEB_SEARCH_TOOL || !result || typeof result !== "object") {
     return [];
   }
@@ -128,120 +149,4 @@ export function searchSources(
       },
     ];
   });
-}
-
-/** Join the text blocks of a Pi tool result (or pass through a plain string). */
-export function toolResultText(result: unknown): string {
-  if (typeof result === "string") {
-    return result;
-  }
-  if (!result || typeof result !== "object") {
-    return "";
-  }
-  const { content } = result as { content?: unknown };
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  return content
-    .flatMap((block: unknown) => {
-      if (
-        block &&
-        typeof block === "object" &&
-        (block as { type?: unknown }).type === "text" &&
-        typeof (block as { text?: unknown }).text === "string"
-      ) {
-        return [(block as { text: string }).text];
-      }
-      return [];
-    })
-    .join("\n");
-}
-
-/** Bounded extraction from pi-web-access result text regions.
- * Supports both textual presentations the plugin emits:
- * - inline search summary: `N. title\n   <url>` numbered list
- * - stored full results: `### title\n<url>` heading regions
- */
-export function extractSearchSources(text: string): SearchSource[] {
-  const sources: SearchSource[] = [];
-  const seen = new Set<string>();
-  const push = (titleRaw: string | undefined, urlRaw: string | undefined) => {
-    const title = titleRaw?.trim().slice(0, 250);
-    const url = publicSourceUrl(urlRaw ?? "");
-    if (!title || !url || seen.has(url)) {
-      return;
-    }
-    seen.add(url);
-    sources.push({ publishedAt: null, snippet: "", title, url });
-  };
-  for (const match of text.matchAll(
-    /^\d+\. (.+)$\n^[ \t]+(https?:\/\/\S+)$/gm
-  )) {
-    push(match[1], match[2]);
-    if (sources.length >= 8) {
-      return sources;
-    }
-  }
-  for (const match of text.matchAll(/^### (.+)$\n^(https?:\/\/\S+)$/gm)) {
-    push(match[1], match[2]);
-    if (sources.length >= 8) {
-      break;
-    }
-  }
-  return sources;
-}
-
-type PluginStructuredContent = {
-  structuredContent?: {
-    queries?: Array<{
-      results?: Array<{
-        title?: unknown;
-        url?: unknown;
-        snippet?: unknown;
-      }>;
-    }>;
-  };
-};
-
-/** pi-web-access web_search: structured results first, text regions as fallback. */
-function pluginSearchSources(result: unknown): SearchSource[] {
-  const sources: SearchSource[] = [];
-  const seen = new Set<string>();
-  if (result && typeof result === "object") {
-    const queries = (result as PluginStructuredContent).structuredContent
-      ?.queries;
-    if (Array.isArray(queries)) {
-      for (const query of queries) {
-        for (const item of Array.isArray(query?.results)
-          ? (query.results as Array<Record<string, unknown>>)
-          : []) {
-          const url = publicSourceUrl(item.url);
-          const title =
-            typeof item.title === "string"
-              ? item.title.trim().slice(0, 250)
-              : "";
-          if (!url || !title || seen.has(url)) {
-            continue;
-          }
-          seen.add(url);
-          sources.push({
-            publishedAt: null,
-            snippet:
-              typeof item.snippet === "string"
-                ? item.snippet.slice(0, 300)
-                : "",
-            title,
-            url,
-          });
-          if (sources.length >= 8) {
-            return sources;
-          }
-        }
-      }
-    }
-  }
-  if (sources.length === 0) {
-    return extractSearchSources(toolResultText(result));
-  }
-  return sources;
 }

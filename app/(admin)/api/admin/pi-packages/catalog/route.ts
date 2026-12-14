@@ -16,7 +16,11 @@ export async function GET(request: Request) {
   const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
 
   try {
-    const result = await searchPiPackageCatalog(query, offset);
+    const result = await searchPiPackageCatalog(
+      query,
+      offset,
+      searchParams.get("capability") === "web-search"
+    );
     return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

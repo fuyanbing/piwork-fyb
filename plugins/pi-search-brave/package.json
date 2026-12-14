@@ -1,0 +1,50 @@
+{
+  "name": "pi-search-brave",
+  "version": "1.0.0",
+  "description": "Brave web search for piwork",
+  "homepage": "https://api-dashboard.search.brave.com/register",
+  "keywords": [
+    "pi-package",
+    "piwork-web-search"
+  ],
+  "pi": {
+    "extensions": []
+  },
+  "piwork": {
+    "webSearch": {
+      "name": "Brave",
+      "registrationUrl": "https://api-dashboard.search.brave.com/register",
+      "request": {
+        "method": "GET",
+        "endpoint": "https://api.search.brave.com/res/v1/web/search",
+        "auth": "x-subscription-token",
+        "query": "q",
+        "limit": "count",
+        "fixed": {
+          "text_decorations": false
+        },
+        "recency": {
+          "kind": "enum",
+          "field": "freshness",
+          "values": {
+            "day": "pd",
+            "week": "pw",
+            "month": "pm",
+            "year": "py"
+          }
+        }
+      },
+      "response": {
+        "items": [
+          "web",
+          "results"
+        ],
+        "title": "title",
+        "url": "url",
+        "snippet": [
+          "description"
+        ]
+      }
+    }
+  }
+}
