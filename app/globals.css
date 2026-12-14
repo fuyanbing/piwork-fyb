@@ -40,6 +40,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-switch-on: var(--switch-on);
+  --color-switch-off: var(--switch-off);
+  --color-switch-thumb: var(--switch-thumb);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -127,6 +130,9 @@
   --border: var(--hairline);
   --input: var(--surface-card);
   --ring: var(--link);
+  --switch-on: #0285ff;
+  --switch-off: #e3e3e3;
+  --switch-thumb: #ffffff;
   --chart-1: #007cf0;
   --chart-2: #00dfd8;
   --chart-3: #7928ca;
@@ -194,6 +200,7 @@
   --border: var(--hairline);
   --input: var(--surface-card);
   --ring: var(--link);
+  --switch-off: #525252;
   --chart-1: #3291ff;
   --chart-2: #4ddecf;
   --chart-3: #9d7bff;

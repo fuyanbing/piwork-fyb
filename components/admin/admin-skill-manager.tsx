@@ -642,14 +642,11 @@ function SkillRow({
             disabled={toggling}
             onCheckedChange={handleToggle}
           />
-          <span
-            className={cn(
-              "text-[13px] leading-5 whitespace-nowrap",
-              skill.enabled ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {skill.enabled ? t("common.enabled") : t("skills.disabled")}
-          </span>
+          {!skill.enabled && (
+            <span className="text-[13px] leading-5 whitespace-nowrap text-muted-foreground">
+              {t("skills.disabled")}
+            </span>
+          )}
         </div>
       </td>
       <td className="px-4 py-3.5 text-right">
