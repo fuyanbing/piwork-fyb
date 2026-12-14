@@ -898,12 +898,8 @@ export const searchSettings = pgTable("SearchSettings", {
 
 /** One dedicated credential configuration per installed Pi search package. */
 export const searchChannel = pgTable("SearchChannel", {
-  credentialRef: uuid("credentialRef").references(
-    (): AnyPgColumn => modelProviderPlugin.id,
-    { onDelete: "set null" }
-  ),
   credentialSource: varchar("credentialSource", {
-    enum: ["dedicated", "model-plugin"],
+    enum: ["dedicated"],
   })
     .notNull()
     .default("dedicated"),

@@ -9,6 +9,7 @@ const MIGRATIONS = [
   "0030_search_settings",
   "0031_search_single_service",
   "0032_search_packages",
+  "0033_search_credential_cleanup",
 ];
 
 /** The tables the search migrations refer to, with the columns the queries read. */
