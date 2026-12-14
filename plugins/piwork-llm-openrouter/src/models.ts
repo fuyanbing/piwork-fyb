@@ -1,4 +1,4 @@
-import type { ProviderModelDefinition } from "@piwork/model-provider-sdk";
+import type { ProviderChatModelDefinition } from "@piwork/model-provider-sdk";
 
 /**
  * Model catalog migrated from the Dify plugin at llm/langgenius-openrouter_0.3.0
@@ -6,7 +6,7 @@ import type { ProviderModelDefinition } from "@piwork/model-provider-sdk";
  * the Dify pricing unit to per-million-token values; verify list prices
  * against the provider's official site.
  */
-export const modelCatalog: ProviderModelDefinition[] = [
+export const modelCatalog: ProviderChatModelDefinition[] = [
   {
     features: {
       reasoning: false,
