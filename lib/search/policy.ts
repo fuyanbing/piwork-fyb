@@ -51,7 +51,6 @@ export function defaultSearchChannel(
   id: SearchAdapterType
 ): SearchChannelRecord {
   return {
-    credentialRef: null,
     credentialSource: "dedicated",
     credentialVersion: 0,
     enabled: true,
@@ -74,16 +73,12 @@ export function defaultSearchChannel(
  * channel may be incomplete; it simply cannot be used while it is.
  */
 export function hasCompleteStaticConfig(
-  channel: Pick<
-    SearchChannelRecord,
-    "credentialRef" | "credentialSource" | "id" | "publicConfig"
-  >,
+  channel: Pick<SearchChannelRecord, "credentialSource" | "id">,
   services?: SearchRegistry
 ): boolean {
   return (
     isSearchService(channel.id, services) &&
-    channel.credentialSource === "dedicated" &&
-    channel.credentialRef === null
+    channel.credentialSource === "dedicated"
   );
 }
 
@@ -133,15 +128,11 @@ export function evaluateSearchCapability(
 
 export type SearchPolicyIssue =
   | { channelId: SearchAdapterType; code: "channel_in_use" }
-  | { channelId: SearchAdapterType; code: "credential_ref_not_allowed" }
-  | { channelId: SearchAdapterType; code: "credential_source_not_allowed" }
   | { code: "primary_unavailable" };
 
 /** The policy as it will look after the save, with live checks already done. */
 export type SearchPolicyDraft = {
   channels: SearchChannelRecord[];
-  /** Installations the draft's `model-plugin` references point at, by id. */
-  credentialRefs: Record<string, { providerKey: string } | undefined>;
   settings: {
     enabled: boolean;
     primaryChannelId: SearchAdapterType | null;
@@ -150,8 +141,7 @@ export type SearchPolicyDraft = {
 };
 
 /**
- * When search is enabled, the selected channel must be usable. Credentials
- * still obey the source and reference rules while search is off.
+ * When search is enabled, the selected channel must be usable.
  */
 export function validateSearchPolicyDraft(
   draft: SearchPolicyDraft
@@ -166,20 +156,6 @@ export function validateSearchPolicyDraft(
         ? { channelId: channel.id, code: "channel_in_use" }
         : { code: "primary_unavailable" }
     );
-  }
-  for (const channel of draft.channels) {
-    if (channel.credentialSource !== "dedicated") {
-      issues.push({
-        channelId: channel.id,
-        code: "credential_source_not_allowed",
-      });
-    }
-    if (channel.credentialRef !== null) {
-      issues.push({
-        channelId: channel.id,
-        code: "credential_ref_not_allowed",
-      });
-    }
   }
   return issues;
 }

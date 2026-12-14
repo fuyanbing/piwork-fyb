@@ -4,7 +4,6 @@ import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { encryptPluginCredentials } from "../model-plugins/credentials";
 import { getDb } from "./client";
 import {
-  type ModelProviderPluginRecord,
   piPackage,
   type SearchAdapterType,
   type SearchChannelRecord,
@@ -60,8 +59,7 @@ export type SearchChannelCredentialSave =
 
 export type SearchChannelSave = {
   credential: SearchChannelCredentialSave;
-  credentialRef: string | null;
-  credentialSource: "dedicated" | "model-plugin";
+  credentialSource: "dedicated";
   enabled: boolean;
   id: SearchAdapterType;
   publicConfig: Record<string, unknown>;
@@ -123,7 +121,6 @@ export async function saveSearchPolicy(
         const prior = existing.find((row) => row.id === draft.id);
         const credentialChanged = draft.credential.action !== "keep";
         const next = {
-          credentialRef: draft.credentialRef,
           credentialSource: draft.credentialSource,
           credentialVersion:
             (prior?.credentialVersion ?? 0) + (credentialChanged ? 1 : 0),
@@ -142,7 +139,6 @@ export async function saveSearchPolicy(
           credentialChanged ||
           prior.enabled !== next.enabled ||
           prior.credentialSource !== next.credentialSource ||
-          prior.credentialRef !== next.credentialRef ||
           JSON.stringify(prior.publicConfig) !==
             JSON.stringify(next.publicConfig);
         const revision = (prior?.revision ?? 0) + (configChanged ? 1 : 0);
@@ -252,17 +248,6 @@ export async function loadSearchSettingsStamp(): Promise<{
     .limit(1);
   return row ?? null;
 }
-
-/** What an admin may see of an installation that can lend its credential. */
-export type SearchCredentialRefOption = Pick<
-  ModelProviderPluginRecord,
-  | "credentialsConfigured"
-  | "displayName"
-  | "enabled"
-  | "id"
-  | "providerKey"
-  | "updatedAt"
->;
 
 export type NewSearchCallRecord = typeof searchCallRecord.$inferInsert;
 

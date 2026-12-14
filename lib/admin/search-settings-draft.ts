@@ -7,15 +7,13 @@ import type {
 
 /**
  * Draft of the admin form (design doc §4.3). Edits stay in the browser until
- * "save" submits the policy and edited services in one request. The
- * server remains the judge of the policy; nothing here decides validity.
+ * "save" submits the policy and edited services in one request. The server
+ * remains the judge of the policy; nothing here decides validity.
  */
 
 export type SearchChannelDraft = {
   /** An explicit intent to remove the saved key; an empty input never clears it. */
   clearCredential: boolean;
-  credentialRef: string | null;
-  credentialSource: "dedicated" | "model-plugin";
   enabled: boolean;
   /** A new key; empty keeps the saved one. It is never prefilled. */
   replacement: string;
@@ -34,8 +32,6 @@ export function draftFromView(view: SearchSettingsView): SearchSettingsDraft {
     channel.id,
     {
       clearCredential: false,
-      credentialRef: channel.credential.ref,
-      credentialSource: channel.credential.source,
       enabled: channel.enabled,
       replacement: "",
     },
@@ -51,19 +47,13 @@ function channelSave(
   saved: SearchChannelView,
   edit: SearchChannelDraft
 ): ChannelSave {
-  // Only a dedicated credential can be replaced or cleared; a referenced
-  // installation lends its own key, and a dedicated source has no reference.
-  const dedicated = edit.credentialSource === "dedicated";
-
-  const credential: ChannelSave["credential"] =
-    dedicated && edit.replacement
-      ? { action: "replace", apiKey: edit.replacement }
-      : dedicated && edit.clearCredential
-        ? { action: "clear" }
-        : { action: "keep" };
+  const credential: ChannelSave["credential"] = edit.replacement
+    ? { action: "replace", apiKey: edit.replacement }
+    : edit.clearCredential
+      ? { action: "clear" }
+      : { action: "keep" };
   return {
     credential,
-    credentialRef: dedicated ? null : edit.credentialRef,
     credentialSource: "dedicated",
     enabled: edit.enabled,
     id: saved.id,
@@ -76,12 +66,9 @@ export function isSearchChannelDirty(
   saved: SearchChannelView,
   edit: SearchChannelDraft
 ): boolean {
-  const next = channelSave(saved, edit);
   return (
-    next.credential.action !== "keep" ||
-    next.credentialRef !== saved.credential.ref ||
-    next.credentialSource !== saved.credential.source ||
-    next.enabled !== saved.enabled
+    channelSave(saved, edit).credential.action !== "keep" ||
+    edit.enabled !== saved.enabled
   );
 }
 

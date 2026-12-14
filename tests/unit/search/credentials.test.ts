@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { encryptPluginCredentials } from "../../../lib/model-plugins/credentials";
-import { resolveSearchCredential } from "../../../lib/search/credentials";
 import {
-  pluginInstallation,
-  searchChannel,
-} from "../../support/search-fixtures";
+  resolveSearchCredential,
+  searchCredentialStatus,
+} from "../../../lib/search/credentials";
+import { searchChannel } from "../../support/search-fixtures";
 
 process.env.AUTH_SECRET ??= "test-search-credential-secret-0123456789";
 
@@ -13,13 +13,6 @@ const SECRET = "sk-search-secret-value";
 
 function sealed(value: Record<string, unknown> = { apiKey: SECRET }) {
   return encryptPluginCredentials(value);
-}
-
-function referenced(pluginId: string) {
-  return searchChannel({
-    credentialRef: pluginId,
-    credentialSource: "model-plugin",
-  });
 }
 
 test("a dedicated credential is decrypted on every call and versioned by the channel", () => {
@@ -58,7 +51,25 @@ test("a dedicated credential is decrypted on every call and versioned by the cha
   });
 });
 
-test("search cannot borrow model credentials", () => {
-  const plugin = pluginInstallation();
-  assert.equal(resolveSearchCredential(referenced(plugin.id), plugin), null);
+test("the credential status tells a missing, configured and undecryptable key apart", () => {
+  assert.equal(
+    searchCredentialStatus(searchChannel({ encryptedCredentials: null })),
+    "missing"
+  );
+  assert.equal(
+    searchCredentialStatus(
+      searchChannel({ encryptedCredentials: sealed({ apiKey: "" }) })
+    ),
+    "missing"
+  );
+  assert.equal(
+    searchCredentialStatus(searchChannel({ encryptedCredentials: sealed() })),
+    "configured"
+  );
+  assert.equal(
+    searchCredentialStatus(
+      searchChannel({ encryptedCredentials: "v0.corrupt" })
+    ),
+    "undecryptable"
+  );
 });

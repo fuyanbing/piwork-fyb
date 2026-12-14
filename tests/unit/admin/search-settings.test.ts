@@ -27,7 +27,6 @@ import { searchSettingsViewSchema } from "@/lib/admin/search-settings-view";
 import type { SearchChannelRecord } from "@/lib/db/schema";
 import {
   type SearchChannelSave,
-  type SearchCredentialRefOption,
   type SearchPolicySave,
   SearchSettingsConflictError,
 } from "@/lib/db/search-settings-queries";
@@ -82,7 +81,6 @@ function channelPatch(
 ): SearchSettingsPatch["channels"][number] {
   return {
     credential: { action: "keep" },
-    credentialRef: null,
     credentialSource: "dedicated",
     enabled: true,
     id: "deepseek",
@@ -94,7 +92,6 @@ function channelPatch(
 type AdminHarness = {
   deps: SearchSettingsAdminDeps;
   harness: SearchHarness;
-  refOptions: SearchCredentialRefOption[];
   saved: SearchPolicySave[];
 };
 
@@ -103,7 +100,6 @@ function adminHarness(
   options: Parameters<typeof createSearchHarness>[0] = {}
 ): AdminHarness {
   const harness = createSearchHarness(options);
-  const refOptions: SearchCredentialRefOption[] = [];
   const saved: SearchPolicySave[] = [];
   let stamp: { updatedAt: Date; updatedBy: string | null } | null = null;
   // A saved secret is a credential of that channel, never text kept in a row.
@@ -120,8 +116,7 @@ function adminHarness(
     }
     return {
       ...prior,
-      credentialRef: draft.credentialRef,
-      credentialSource: draft.credentialSource,
+      credentialSource: "dedicated",
       credentialVersion: prior.credentialVersion + (action === "keep" ? 0 : 1),
       enabled: draft.enabled,
       encryptedCredentials: null,
@@ -132,16 +127,7 @@ function adminHarness(
   const deps: SearchSettingsAdminDeps = {
     ...harness.deps,
     credentialStatus: (channel) =>
-      channel.credentialSource === "model-plugin"
-        ? channel.credentialRef === null
-          ? "missing"
-          : harness.credentials.has(channel.id)
-            ? "configured"
-            : "reference_invalid"
-        : harness.credentials.has(channel.id)
-          ? "configured"
-          : "missing",
-    loadCredentialRefOptions: async () => refOptions,
+      harness.credentials.has(channel.id) ? "configured" : "missing",
     loadStamp: async () => (stamp ? { ...stamp } : null),
     recordTest: async (channelId, tested, result) => {
       const row = harness.policy.channels.find(
@@ -165,9 +151,9 @@ function adminHarness(
       return true;
     },
     // Like the real resolver, a dedicated credential carries the row's version.
-    resolveCredential: (channel, plugin) => {
-      const credential = harness.deps.resolveCredential(channel, plugin);
-      return credential && channel.credentialSource === "dedicated"
+    resolveCredential: (channel) => {
+      const credential = harness.deps.resolveCredential(channel);
+      return credential
         ? { ...credential, version: channel.credentialVersion }
         : credential;
     },
@@ -197,7 +183,7 @@ function adminHarness(
       return { revision: current + 1 };
     },
   };
-  return { deps, harness, refOptions, saved };
+  return { deps, harness, saved };
 }
 
 const channelOf =
@@ -644,7 +630,6 @@ test("settings HTTP boundary denies before any dependency, validates input and r
       channels: [
         {
           credential: { action: "keep" },
-          credentialRef: null,
           credentialSource: "dedicated",
           enabled: true,
           id: DEEPSEEK,
@@ -903,7 +888,6 @@ test("installed Pi search goes through settings, diagnostics and the gateway unt
   const provider = view.channels.find((row) => row.name === webSearch.name);
   assert.ok(provider);
   const { id } = provider;
-  assert.equal(provider.modelCredential, false);
   assert.equal(
     JSON.stringify(view).includes(webSearch.request.endpoint),
     false

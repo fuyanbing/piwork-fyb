@@ -5,7 +5,6 @@ export type SearchRegistry = Record<
     name: string;
     piPackage?: { id: string; host: string };
     registrationUrl: string;
-    modelCredential: boolean;
     adapter: SearchAdapter;
   }
 >;

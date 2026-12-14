@@ -1,10 +1,6 @@
 import "server-only";
 
-import type {
-  ModelProviderPluginRecord,
-  SearchAdapterType,
-  SearchChannelRecord,
-} from "@/lib/db/schema";
+import type { SearchAdapterType, SearchChannelRecord } from "@/lib/db/schema";
 import type {
   NewSearchCallRecord,
   SearchPolicySnapshot,
@@ -44,21 +40,17 @@ export type SearchGatewayDeps = ServiceLoader & {
     credential: SearchCredential,
     services?: SearchRegistry
   ) => SearchAdapter | null;
-  /** Plugin access check; only called for the plugin-backed channel. */
+  /** Whether the service the channel names is installed and usable. */
   accessReady: (
     channel: SearchChannelRecord,
     services?: SearchRegistry
   ) => Promise<boolean>;
-  loadPluginRefs: (ids: string[]) => Promise<ModelProviderPluginRecord[]>;
   /** Database errors propagate; the gateway reports `settings_unavailable`. */
   loadPolicy: () => Promise<SearchPolicySnapshot>;
   now: () => number;
   /** Best-effort metadata write; failures are logged, never surfaced. */
   record: (records: NewSearchCallRecord[]) => Promise<void>;
-  resolveCredential: (
-    channel: SearchChannelRecord,
-    plugin?: ModelProviderPluginRecord
-  ) => SearchCredential | null;
+  resolveCredential: (channel: SearchChannelRecord) => SearchCredential | null;
 };
 
 export type ParsedSearchInput = ReturnType<typeof parseSearchInput>;
@@ -115,10 +107,7 @@ async function loadPolicy(
  * decrypted for a channel that is already known to be unusable.
  */
 export async function resolveSearchChannels(
-  deps: Pick<
-    SearchGatewayDeps,
-    "accessReady" | "loadPluginRefs" | "resolveCredential"
-  >,
+  deps: Pick<SearchGatewayDeps, "accessReady" | "resolveCredential">,
   channels: SearchChannelRecord[],
   services?: SearchRegistry
 ): Promise<Map<string, ResolvedSearchChannel>> {

@@ -23,7 +23,6 @@ export function productionSearchDeps(): SearchGatewayDeps {
       isSearchService(channel.id, services)
         ? services[channel.id].adapter
         : null,
-    loadPluginRefs: async () => [],
     loadPolicy: loadSearchPolicySnapshot,
     loadServices: async () => installedSearchServices(await listPiPackages()),
     now: Date.now,

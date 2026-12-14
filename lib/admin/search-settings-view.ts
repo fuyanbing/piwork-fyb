@@ -46,15 +46,7 @@ export const searchChannelViewSchema = z.object({
   /** Read-only limits of the adapter; they do not change with a diagnostic. */
   capabilities: capabilitiesSchema,
   credential: z.object({
-    /** Installation that lends its credential, for a `model-plugin` source. */
-    ref: z.string().nullable(),
-    source: z.enum(["dedicated", "model-plugin"]),
-    status: z.enum([
-      "configured",
-      "missing",
-      "reference_invalid",
-      "undecryptable",
-    ]),
+    status: z.enum(["configured", "missing", "undecryptable"]),
   }),
   diagnostic: z.object({
     durationMs: z.number().int().min(0).nullable(),
@@ -66,7 +58,6 @@ export const searchChannelViewSchema = z.object({
   }),
   enabled: z.boolean(),
   id: searchServiceIdSchema,
-  modelCredential: z.boolean(),
   /** Public display metadata from the server registry. */
   name: z.string(),
   piPackage: z.object({ host: z.string(), id: z.string() }).optional(),
@@ -90,15 +81,6 @@ export type SearchSettingsView = z.infer<typeof searchSettingsViewSchema>;
 export const searchSettingsViewSchema = z.object({
   /** One row per registered service. */
   channels: z.array(searchChannelViewSchema),
-  /** Installations an admin may reference for a channel credential. */
-  credentialRefs: z.array(
-    z.object({
-      credentialsConfigured: z.boolean(),
-      displayName: z.string(),
-      enabled: z.boolean(),
-      id: z.string(),
-    })
-  ),
   /** Null until the first save. */
   policy: policySchema.nullable(),
   revision: z.number().int().min(0),

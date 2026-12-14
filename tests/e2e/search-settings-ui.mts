@@ -52,7 +52,7 @@ function service(id: string, overrides: Record<string, unknown> = {}) {
   return {
     access: "ready",
     capabilities: tavily ? CAPABILITIES.tavily : CAPABILITIES.searchapi,
-    credential: { ref: null, source: "dedicated", status: "missing" },
+    credential: { status: "missing" },
     diagnostic: {
       durationMs: null,
       errorCode: null,
@@ -61,7 +61,6 @@ function service(id: string, overrides: Record<string, unknown> = {}) {
     },
     enabled: true,
     id,
-    modelCredential: false,
     name: tavily ? "Tavily" : "Google (SearchApi)",
     piPackage: {
       host: tavily ? "api.tavily.com" : "www.searchapi.io",
@@ -80,7 +79,7 @@ function service(id: string, overrides: Record<string, unknown> = {}) {
 
 /** The same service after its key was saved. */
 const configured = () => ({
-  credential: { ref: null, source: "dedicated", status: "configured" },
+  credential: { status: "configured" },
   reason: null,
   revision: 1,
   valid: true,
@@ -89,7 +88,6 @@ const configured = () => ({
 /** Before the first save: the built-in service is listed, with no key and search off. */
 const BUILTIN_VIEW = {
   channels: [service(SEARCHAPI)],
-  credentialRefs: [],
   policy: null,
   revision: 0,
   status: "disabled",
@@ -350,7 +348,6 @@ try {
   await expect(page.getByText(SECRET)).toHaveCount(0);
   view = {
     channels: [service(SEARCHAPI, configured())],
-    credentialRefs: [],
     policy: { enabled: true, primaryChannelId: SEARCHAPI },
     revision: 1,
     status: "ready",
@@ -367,7 +364,6 @@ try {
       channels: [
         {
           credential: { action: "replace", apiKey: SECRET },
-          credentialRef: null,
           credentialSource: "dedicated",
           enabled: true,
           id: SEARCHAPI,
@@ -458,7 +454,6 @@ try {
   patchStatus = 200;
   view = {
     channels: [service(SEARCHAPI, configured()), service(TAVILY, configured())],
-    credentialRefs: [],
     policy: { enabled: true, primaryChannelId: SEARCHAPI },
     revision: 2,
     status: "ready",
@@ -534,7 +529,6 @@ try {
   // The switch turns web search off and keeps the services and their keys.
   view = {
     channels: [service(SEARCHAPI, configured()), service(TAVILY, configured())],
-    credentialRefs: [],
     policy: { enabled: false, primaryChannelId: TAVILY },
     revision: 4,
     status: "disabled",

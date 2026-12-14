@@ -1,9 +1,6 @@
 import "server-only";
 
-import type {
-  ModelProviderPluginRecord,
-  SearchChannelRecord,
-} from "@/lib/db/schema";
+import type { SearchChannelRecord } from "@/lib/db/schema";
 import { decryptPluginCredentials } from "@/lib/model-plugins/credentials";
 
 /**
@@ -19,11 +16,7 @@ export type SearchCredential = {
   version: number;
 };
 
-export type SearchCredentialStatus =
-  | "configured"
-  | "missing"
-  | "reference_invalid"
-  | "undecryptable";
+export type SearchCredentialStatus = "configured" | "missing" | "undecryptable";
 
 function nonEmpty(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -48,26 +41,18 @@ function dedicatedApiKey(channel: SearchChannelRecord): {
 }
 
 export function resolveSearchCredential(
-  channel: SearchChannelRecord,
-  _plugin?: ModelProviderPluginRecord
+  channel: SearchChannelRecord
 ): SearchCredential | null {
-  if (
-    channel.credentialSource !== "dedicated" ||
-    channel.credentialRef !== null
-  ) {
+  if (channel.credentialSource !== "dedicated") {
     return null;
   }
   const { apiKey } = dedicatedApiKey(channel);
   return apiKey ? { apiKey, version: channel.credentialVersion } : null;
 }
 export function searchCredentialStatus(
-  channel: SearchChannelRecord,
-  _plugin?: ModelProviderPluginRecord
+  channel: SearchChannelRecord
 ): SearchCredentialStatus {
-  if (
-    channel.credentialSource !== "dedicated" ||
-    channel.credentialRef !== null
-  ) {
+  if (channel.credentialSource !== "dedicated") {
     return "missing";
   }
   const value = dedicatedApiKey(channel);

@@ -1,6 +1,5 @@
 // biome-ignore-all lint/suspicious/useAwait: In-memory test doubles implement the gateway's async contracts without awaiting.
 import type {
-  ModelProviderPluginRecord,
   SearchAdapterType,
   SearchChannelRecord,
 } from "../../lib/db/schema";
@@ -24,7 +23,6 @@ export function searchChannel(
   overrides: Partial<SearchChannelRecord> = {}
 ): SearchChannelRecord {
   return {
-    credentialRef: null,
     credentialSource: "dedicated",
     credentialVersion: 0,
     enabled: true,
@@ -38,33 +36,6 @@ export function searchChannel(
     testedCredentialVersion: null,
     testedRevision: null,
     testStatus: null,
-    ...overrides,
-  };
-}
-
-export function pluginInstallation(
-  overrides: Partial<ModelProviderPluginRecord> = {}
-): ModelProviderPluginRecord {
-  return {
-    buildHash: "hash",
-    createdAt: new Date("2026-12-01T00:00:00Z"),
-    createdBy: null,
-    credentialSummary: { api_key: "sk-••••test" },
-    credentialsConfigured: true,
-    defaultModelId: null,
-    definition: {},
-    description: null,
-    displayName: "DeepSeek",
-    enabled: true,
-    enabledModels: [],
-    encryptedCredentials: "",
-    healthStatus: "healthy",
-    id: crypto.randomUUID(),
-    packageId: "piwork-llm-deepseek",
-    providerKey: "deepseek",
-    sha256: "sha",
-    updatedAt: new Date("2026-12-02T00:00:00Z"),
-    version: "1.0.0",
     ...overrides,
   };
 }
@@ -141,7 +112,6 @@ export type SearchHarness = {
   /** Channel ids that resolve to a usable credential. */
   credentials: Set<string>;
   deps: SearchGatewayDeps;
-  plugins: ModelProviderPluginRecord[];
   policy: {
     channels: SearchChannelRecord[];
     settings: SearchSettingsFixture | null;
@@ -170,8 +140,6 @@ export function createSearchHarness(
     deps: {
       accessReady: async (channel) => harness.accessReady.has(channel.id),
       adapterFor: (channel) => adapters.get(channel.id) ?? null,
-      loadPluginRefs: async (ids) =>
-        harness.plugins.filter((plugin) => ids.includes(plugin.id)),
       loadPolicy: async () => {
         harness.policyReads += 1;
         return structuredClone(harness.policy);
@@ -182,7 +150,6 @@ export function createSearchHarness(
             id,
             {
               adapter: adapters.get(id) ?? fakeAdapter(EMPTY_RESULT),
-              modelCredential: false,
               name: id,
               registrationUrl: "https://pi.dev/",
             },
@@ -200,7 +167,6 @@ export function createSearchHarness(
           ? { apiKey: `key-${channel.id}`, version: 1 }
           : null,
     },
-    plugins: [],
     policy,
     policyReads: 0,
     recordFailures: false,

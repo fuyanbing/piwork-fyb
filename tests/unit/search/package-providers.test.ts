@@ -132,7 +132,12 @@ test("there are no executable services until a package is installed", () => {
     },
   ]);
   assert.deepEqual(Object.keys(services), [id]);
-  assert.equal(services[id].modelCredential, false);
+  assert.equal(services[id].piPackage?.id, id);
+  assert.equal(
+    services[id].piPackage?.host,
+    new URL(webSearch.request.endpoint).hostname
+  );
+  assert.equal(services[id].registrationUrl, webSearch.registrationUrl);
 });
 test("provider errors never switch services and augmented query length is checked before transport", async () => {
   let calls = 0;

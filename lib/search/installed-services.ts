@@ -22,7 +22,6 @@ export function installedSearchServices(
     const manifest = parsed.data;
     services[pkg.id] = {
       adapter: packageSearchAdapter(manifest, fetchImpl),
-      modelCredential: false,
       name: manifest.name,
       piPackage: {
         host: new URL(manifest.request.endpoint).hostname,

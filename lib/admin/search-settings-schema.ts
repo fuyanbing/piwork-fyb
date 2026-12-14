@@ -40,7 +40,6 @@ export const searchSettingsPatchSchema = z
                 })
                 .strict(),
             ]),
-            credentialRef: z.string().uuid().nullable(),
             credentialSource: z.literal("dedicated"),
             enabled: z.boolean(),
             id: searchServiceIdSchema,
@@ -75,16 +74,6 @@ export const searchSettingsPatchSchema = z
           code: "custom",
           message: "unsupported public configuration",
           path: [...path, "publicConfig"],
-        });
-      }
-      // The two credential sources are mutually exclusive: a referenced
-      // installation lends its own key, so there is nothing to replace or clear.
-      const contradictsSource = channel.credentialRef !== null;
-      if (contradictsSource) {
-        context.addIssue({
-          code: "custom",
-          message: "credential source contradicts the request",
-          path: [...path, "credentialSource"],
         });
       }
     });

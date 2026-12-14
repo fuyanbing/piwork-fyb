@@ -40,7 +40,7 @@ function service(
       recency: "strict",
       timeoutMs: 12_000,
     },
-    credential: { ref: null, source: "dedicated", status: "missing" },
+    credential: { status: "missing" },
     diagnostic: {
       durationMs: null,
       errorCode: null,
@@ -49,7 +49,6 @@ function service(
     },
     enabled: true,
     id,
-    modelCredential: false,
     name: id,
     publicConfig: {},
     reason: "credential_unavailable",
@@ -61,8 +60,6 @@ function service(
 }
 
 const configuredKey = {
-  ref: null,
-  source: "dedicated",
   status: "configured",
 } as const;
 const savedTavily = service(TAVILY, {
@@ -80,7 +77,6 @@ const brokenBrave = service(BRAVE, {
 
 const view: SearchSettingsView = {
   channels: [DEEPSEEK, TAVILY, BRAVE, EXA].map((id) => service(id)),
-  credentialRefs: [],
   policy: { enabled: false, primaryChannelId: null },
   revision: 3,
   status: "disabled",
@@ -152,7 +148,6 @@ test("registry-only choices and unsupported requests are rejected", () => {
         {
           ...patch.channels[0],
           credential: { action: "keep" },
-          credentialRef: null,
           credentialSource: "dedicated",
           enabled: true,
           id: BRAVE,

@@ -1,15 +1,10 @@
 import "server-only";
 
-import type {
-  ModelProviderPluginRecord,
-  SearchAdapterType,
-  SearchChannelRecord,
-} from "@/lib/db/schema";
+import type { SearchAdapterType, SearchChannelRecord } from "@/lib/db/schema";
 import {
   loadSearchSettingsStamp,
   recordSearchChannelTest,
   type SearchChannelSave,
-  type SearchCredentialRefOption,
   type SearchPolicySave,
   SearchSettingsConflictError,
   saveSearchPolicy,
@@ -109,11 +104,7 @@ export class SearchChannelNotFoundError extends Error {
 
 export type SearchSettingsAdminDeps = SearchGatewayDeps & {
   /** Credential dimension of the status view; never includes the key. */
-  credentialStatus: (
-    channel: SearchChannelRecord,
-    plugin?: ModelProviderPluginRecord
-  ) => SearchCredentialStatus;
-  loadCredentialRefOptions: () => Promise<SearchCredentialRefOption[]>;
+  credentialStatus: (channel: SearchChannelRecord) => SearchCredentialStatus;
   /** Time and actor of the last save; null before the first one. */
   loadStamp: () => Promise<{
     updatedAt: Date;
@@ -139,7 +130,6 @@ export function productionSearchSettingsDeps(): SearchSettingsAdminDeps {
   return {
     ...productionSearchDeps(),
     credentialStatus: searchCredentialStatus,
-    loadCredentialRefOptions: () => Promise.resolve([]),
     loadStamp: loadSearchSettingsStamp,
     recordTest: recordSearchChannelTest,
     savePolicy: saveSearchPolicy,
@@ -157,7 +147,7 @@ type ChannelChecks = {
 async function inspectChannels(
   deps: Pick<
     SearchSettingsAdminDeps,
-    "accessReady" | "credentialStatus" | "loadPluginRefs" | "resolveCredential"
+    "accessReady" | "credentialStatus" | "resolveCredential"
   >,
   rows: SearchChannelRecord[],
   services: SearchRegistry
@@ -220,8 +210,6 @@ function toChannelView(
     access,
     capabilities: services[row.id].adapter.capabilities,
     credential: {
-      ref: row.credentialRef,
-      source: row.credentialSource,
       status: checks.credentialStatus,
     },
     diagnostic: {
@@ -236,7 +224,6 @@ function toChannelView(
     },
     enabled: row.enabled,
     id: row.id,
-    modelCredential: services[row.id].modelCredential,
     name: services[row.id].name,
     piPackage: services[row.id].piPackage,
     publicConfig: {},
@@ -251,11 +238,10 @@ function toChannelView(
 export async function getSearchSettingsView(
   deps: SearchSettingsAdminDeps = productionSearchSettingsDeps()
 ): Promise<SearchSettingsView> {
-  const [services, policy, stamp, refOptions] = await Promise.all([
+  const [services, policy, stamp] = await Promise.all([
     searchServices(deps),
     deps.loadPolicy(),
     deps.loadStamp(),
-    deps.loadCredentialRefOptions(),
   ]);
   const rows = Object.keys(services).map(
     (id) =>
@@ -287,12 +273,6 @@ export async function getSearchSettingsView(
         services
       )
     ),
-    credentialRefs: refOptions.map((option) => ({
-      credentialsConfigured: option.credentialsConfigured,
-      displayName: option.displayName,
-      enabled: option.enabled,
-      id: option.id,
-    })),
     policy: settings
       ? {
           enabled: settings.enabled,
@@ -340,10 +320,6 @@ export async function saveSearchSettings(
     const saved = policy.channels.find((row) => row.id === id);
     return saved ?? defaultSearchChannel(id);
   });
-  const refOptions = await deps.loadCredentialRefOptions();
-  const credentialRefs = Object.fromEntries(
-    refOptions.map((option) => [option.id, { providerKey: option.providerKey }])
-  );
   // The policy as it will look after the save. A replaced credential counts
   // as available without being stored anywhere in this step.
   const next = rows.map((row) => {
@@ -351,8 +327,6 @@ export async function saveSearchSettings(
     return patch
       ? {
           ...row,
-          credentialRef: patch.credentialRef,
-          credentialSource: patch.credentialSource,
           credentialVersion:
             row.credentialVersion +
             (patch.credential.action === "keep" ? 0 : 1),
@@ -384,7 +358,6 @@ export async function saveSearchSettings(
   };
   const issues = validateSearchPolicyDraft({
     channels: next,
-    credentialRefs,
     settings,
     states,
   });
@@ -398,7 +371,6 @@ export async function saveSearchSettings(
           channel.credential.action === "replace"
             ? { action: "replace", apiKey: channel.credential.apiKey }
             : channel.credential,
-        credentialRef: channel.credentialRef,
         credentialSource: channel.credentialSource,
         enabled: channel.enabled,
         id: channel.id,

@@ -35,11 +35,7 @@ export type SearchCapabilityView = {
 
 type CapabilityDeps = Pick<
   SearchGatewayDeps,
-  | "loadServices"
-  | "accessReady"
-  | "loadPluginRefs"
-  | "loadPolicy"
-  | "resolveCredential"
+  "loadServices" | "accessReady" | "loadPolicy" | "resolveCredential"
 >;
 
 function unavailableView(): SearchCapabilityView {

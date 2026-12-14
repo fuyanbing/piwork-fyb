@@ -69,7 +69,6 @@ test("package search persists atomically, rejects missing installations and casc
       channels: [
         {
           credential: { action: "replace" as const, apiKey: "private-key" },
-          credentialRef: null,
           credentialSource: "dedicated" as const,
           enabled: true,
           id,
