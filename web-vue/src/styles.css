@@ -86,3 +86,28 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .selected-files button { border: 0; color: #fca5a5; background: transparent; }
 .attachment-chip a { color: #a5b4fc; text-decoration: none; }
 .attachment-chip a:hover { text-decoration: underline; }
+
+.settings-tabs { display: flex; gap: 14px; }
+.settings-tabs a { color: #9aa7ba; text-decoration: none; font-size: 12px; }
+.settings-tabs a.router-link-active { color: #e5e7eb; }
+.settings-card { margin-top: 22px; padding: 20px; border: 1px solid #293447; border-radius: 12px; background: #111827; }
+.settings-card h2 { margin: 0 0 16px; color: #e5e7eb; font-size: 16px; }
+.profile-summary { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.profile-summary img,.avatar.large { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.avatar.large { font-size: 22px; }
+.profile-summary > div { flex: 1; min-width: 140px; }
+.upload-avatar { position: relative; overflow: hidden; cursor: pointer; }
+.upload-avatar input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.settings-form { display: grid; gap: 15px; max-width: 650px; }
+.settings-form label { display: grid; gap: 7px; color: #aebbd0; font-size: 12px; }
+.settings-form input { width: 100%; padding: 11px 12px; border: 1px solid #354155; border-radius: 8px; color: #e5e7eb; background: #0b1220; }
+.settings-form input:disabled { color: #75839a; opacity: .8; }
+.notice-text { margin-top: 16px; padding: 10px 12px; border: 1px solid #354155; border-radius: 8px; color: #b9c7dc; background: #182235; font-size: 13px; }
+.usage-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; }
+.usage-metrics > div { display: grid; gap: 7px; padding: 15px; border: 1px solid #293447; border-radius: 9px; }
+.usage-metrics strong { color: #e5e7eb; font-size: 22px; }
+.usage-metrics span { color: #8996aa; font-size: 12px; }
+.activity-title { margin-top: 26px !important; }
+.activity-list { display: grid; gap: 5px; }
+.activity-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 9px 0; border-bottom: 1px solid #263246; color: #aebbd0; font-size: 12px; }
+@media(max-width:600px) { .activity-row { grid-template-columns: 1fr 1fr; } .activity-row span:last-child { grid-column: 1 / -1; } }
