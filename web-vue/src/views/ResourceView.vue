@@ -31,6 +31,9 @@ const mcpTransport = ref("http");
 const mcpUrl = ref("");
 const mcpCommand = ref("");
 const mcpDescription = ref("");
+const sandboxCpu = ref(2);
+const sandboxMemory = ref(2048);
+const uploadMaxSize = ref(100);
 const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
@@ -119,6 +122,14 @@ async function load() {
       data.value = { project: project.project, chats: chats.chats, sources: sources.sources };
     } else {
       data.value = await apiFetch(endpoint.value);
+      if (route.path === "/admin/sandbox-settings") {
+        const resource = (data.value as ResourceRecord).resource as ResourceRecord;
+        sandboxCpu.value = Number(resource?.cpuCores || 2);
+        sandboxMemory.value = Number(resource?.memoryMB || 2048);
+      }
+      if (route.path === "/admin/upload-settings") {
+        uploadMaxSize.value = Number((data.value as ResourceRecord).maxFileSizeMB || 100);
+      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "加载失败";
@@ -162,6 +173,30 @@ async function uploadLibraryFile() {
     error.value = cause instanceof Error ? cause.message : "文件上传失败";
   } finally {
     uploading.value = false;
+  }
+}
+async function saveSandboxSettings() {
+  try {
+    await apiFetch("/api/admin/sandbox-settings", { method: "PATCH", body: JSON.stringify({ cpuCores: Number(sandboxCpu.value), memoryMB: Number(sandboxMemory.value) }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "沙箱设置保存失败";
+  }
+}
+async function saveUploadSettings() {
+  try {
+    await apiFetch("/api/admin/upload-settings", { method: "PATCH", body: JSON.stringify({ maxFileSizeMB: Number(uploadMaxSize.value) }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "上传设置保存失败";
+  }
+}
+async function sandboxAction(item: ResourceRecord, action: "destroy" | "renew") {
+  try {
+    await apiFetch("/api/admin/sandboxes", { method: "POST", body: JSON.stringify({ provider: item.provider, externalId: item.externalId, action }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "沙箱操作失败";
   }
 }
 async function createAdminResource() {
@@ -387,7 +422,13 @@ watch(() => route.fullPath, load);
           <pre class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
         <div v-else-if="page === 'admin'" class="resource-list">
-          <form v-if="route.path === '/admin/members'" class="task-create" @submit.prevent="createAdminResource">
+          <form v-if="route.path === '/admin/sandbox-settings'" class="task-create" @submit.prevent="saveSandboxSettings">
+            <h2>沙箱资源限制</h2><label>CPU 核数<input v-model.number="sandboxCpu" type="number" min="0.25" max="32" step="0.25" required /></label><label>内存 MB<input v-model.number="sandboxMemory" type="number" min="512" max="32768" step="128" required /></label><button class="send-button">保存沙箱设置</button>
+          </form>
+          <form v-else-if="route.path === '/admin/upload-settings'" class="task-create" @submit.prevent="saveUploadSettings">
+            <h2>上传限制</h2><label>单文件最大大小（MB）<input v-model.number="uploadMaxSize" type="number" min="1" max="100" step="1" required /></label><button class="send-button">保存上传设置</button>
+          </form>
+          <form v-else-if="route.path === '/admin/members'" class="task-create" @submit.prevent="createAdminResource">
             <h2>添加成员</h2><label>姓名<input v-model="memberName" required /></label><label>邮箱<input v-model="memberEmail" type="email" required /></label><label>初始密码<input v-model="memberPassword" type="password" minlength="6" required /></label><label>角色<select v-model="memberRole"><option value="member">成员</option><option value="admin">管理员</option></select></label><button class="send-button">创建成员</button>
           </form>
           <form v-else-if="route.path === '/admin/organization'" class="task-create" @submit.prevent="createAdminResource">
@@ -402,6 +443,7 @@ watch(() => route.fullPath, load);
           <article v-for="(item, index) in rows(data)" :key="String(item.id || item.name || index)" class="resource-card">
             <strong>{{ recordTitle(item) }}</strong>
             <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
+            <div v-if="route.path === '/admin/sandboxes'" class="task-actions"><button class="icon-button" @click="sandboxAction(item, 'renew')">续期</button><button class="icon-button danger" @click="sandboxAction(item, 'destroy')">销毁</button></div>
           </article>
           <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
