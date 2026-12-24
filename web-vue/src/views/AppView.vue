@@ -27,7 +27,7 @@ function extraParts(message: ChatMessage) {
   return message.parts.filter((part) => part.type !== "text" && part.type !== "file" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
 }
 function fileParts(message: ChatMessage) {
-  return message.parts.filter((part) => part.type === "file") as Array<{ type: "file"; filename?: string; url: string; mediaType: string }>;
+  return message.parts.filter((part) => part.type === "file").map((part) => part as { type: "file"; filename?: string; url: string; mediaType: string });
 }
 function onFilesSelected(event: Event) {
   const input = event.target as HTMLInputElement;
