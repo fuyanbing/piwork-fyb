@@ -8,6 +8,7 @@ const router = createRouter({
     { path: "/register", name: "register", component: () => import("../views/RegisterView.vue"), meta: { public: true } },
     { path: "/desktop-login", name: "desktop-login", component: () => import("../views/DesktopLoginView.vue") },
     { path: "/settings/:section?", name: "settings", component: () => import("../views/SettingsView.vue") },
+    { path: "/profile", redirect: { name: "settings", params: { section: "profile" } } },
     { path: "/chat/:id/join", name: "chat-join", component: () => import("../views/JoinChatView.vue") },
     { path: "/chat/:id?", name: "chat", component: () => import("../views/AppView.vue") },
     { path: "/projects/:projectId/join", name: "project-join", component: () => import("../views/JoinProjectView.vue") },
