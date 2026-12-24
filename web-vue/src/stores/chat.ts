@@ -177,6 +177,7 @@ export const useChatStore = defineStore("chat", {
         catch { return; }
 
         const type = String(chunk.type || "");
+        if (type === "error") throw new Error(String(chunk.errorText || "Agent 执行失败"));
         if (type === "start" && typeof chunk.messageId === "string") {
           assistant.id = chunk.messageId;
           return;
@@ -203,6 +204,10 @@ export const useChatStore = defineStore("chat", {
         }
         if (type.startsWith("data-") && chunk.data !== undefined) {
           assistant.parts.push({ type, data: chunk.data });
+          return;
+        }
+        if (type.startsWith("tool-") || type.startsWith("reasoning-") || type === "source-url" || type === "file") {
+          assistant.parts.push({ type, ...chunk });
         }
       };
 
