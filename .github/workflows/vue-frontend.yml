@@ -1,0 +1,32 @@
+name: Vue frontend
+
+on:
+  push:
+    branches:
+      - feat/vue3-migration
+    paths:
+      - "web-vue/**"
+      - ".github/workflows/vue-frontend.yml"
+  pull_request:
+    paths:
+      - "web-vue/**"
+      - ".github/workflows/vue-frontend.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-vue
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Type check and build
+        run: pnpm build
