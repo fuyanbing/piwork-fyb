@@ -13,6 +13,9 @@ const loading = ref(false);
 const error = ref("");
 const data = ref<unknown>(null);
 const name = ref("");
+const taskPrompt = ref("");
+const taskCron = ref("0 9 * * *");
+const taskTimezone = ref("Asia/Shanghai");
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
 const page = computed<PageKey>(() => {
@@ -116,6 +119,33 @@ async function createItem() {
     creating.value = false;
   }
 }
+async function createTask() {
+  if (!taskPrompt.value.trim() || creating.value) return;
+  creating.value = true;
+  error.value = "";
+  try {
+    await apiFetch("/api/scheduled-tasks", { method: "POST", body: JSON.stringify({ prompt: taskPrompt.value.trim(), schedule: { cron: taskCron.value.trim(), timezone: taskTimezone.value.trim() }, taskType: "agent" }) });
+    taskPrompt.value = "";
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "创建任务失败";
+  } finally {
+    creating.value = false;
+  }
+}
+async function taskAction(item: ResourceRecord, action: "pause" | "resume" | "run" | "delete") {
+  const id = String(item.id || "");
+  if (!id) return;
+  if (action === "delete" && !window.confirm("确定删除这个定时任务吗？")) return;
+  try {
+    const url = "/api/scheduled-tasks/" + encodeURIComponent(id);
+    if (action === "delete") await apiFetch(url, { method: "DELETE" });
+    else await apiFetch(url, { method: "POST", body: JSON.stringify({ action }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "任务操作失败";
+  }
+}
 async function createProjectChat() {
   const result = await apiFetch<{ chat: { id: string } }>(`/api/projects/${encodeURIComponent(projectId.value)}/chats`, {
     method: "POST",
@@ -168,6 +198,11 @@ watch(() => route.fullPath, load);
           <input v-model="name" :placeholder="page === 'projects' ? '输入项目名称' : '输入文件夹名称'" maxlength="128" />
           <button class="send-button" :disabled="!name.trim() || creating">{{ creating ? "创建中…" : "创建" }}</button>
         </form>
+        <form v-if="page === 'tasks'" class="task-create" @submit.prevent="createTask">
+          <label>任务指令<textarea v-model="taskPrompt" rows="3" maxlength="10000" placeholder="例如：每天检查项目进度并生成摘要" required /></label>
+          <div class="task-schedule"><label>Cron 表达式<input v-model="taskCron" placeholder="0 9 * * *" required /></label><label>时区<input v-model="taskTimezone" placeholder="Asia/Shanghai" required /></label></div>
+          <button class="send-button" :disabled="!taskPrompt.trim() || creating">{{ creating ? "创建中…" : "创建定时任务" }}</button>
+        </form>
         <p v-if="loading" class="muted">正在加载…</p>
         <p v-else-if="error" class="error" role="alert">{{ error }}</p>
         <div v-else-if="page === 'project' && data" class="resource-list">
@@ -194,13 +229,20 @@ watch(() => route.fullPath, load);
           <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'组织与成员',to:'/admin/organization'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'系统工具',to:'/admin/tools'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
           <pre class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
+        <div v-else-if="page === 'tasks'" class="resource-list">
+          <article v-for="(item, index) in rows(data)" :key="String(item.id || index)" class="resource-card">
+            <strong>{{ recordTitle(item) }}</strong>
+            <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
+            <div class="task-actions"><button class="icon-button" @click="taskAction(item, item.enabled ? 'pause' : 'resume')">{{ item.enabled ? "暂停" : "恢复" }}</button><button class="icon-button" @click="taskAction(item, 'run')">立即运行</button><button class="icon-button danger" @click="taskAction(item, 'delete')">删除</button></div>
+          </article>
+          <p v-if="!rows(data).length" class="muted">还没有定时任务。</p>
+        </div>
         <div v-else class="resource-list">
           <article v-for="(item, index) in rows(data)" :key="String(item.id || item.name || index)" class="resource-card">
             <strong>{{ recordTitle(item) }}</strong>
             <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
           </article>
           <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
-          <p v-if="page === 'tasks' && !rows(data).length" class="muted">暂时没有定时任务。任务创建、编辑和运行控制将在下一阶段补齐。</p>
           <p v-if="page === 'documents' && !rows(data).length" class="muted">文档库目前为空。可以先创建文件夹。</p>
         </div>
       </section>
