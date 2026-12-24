@@ -256,7 +256,7 @@ watch(chatIdFromRoute, async (id, oldId) => {
             </details>
             <div v-if="!chat.isBusy && message.id && (message.role === 'assistant' || (message.role === 'user' && chat.shareInfo?.isOwner))" class="message-actions">
               <button v-if="message.role === 'user' && chat.shareInfo?.isOwner" type="button" @click="editMessage(message)">编辑</button>
-              <button v-if="message.role === 'assistant' && chat.shareInfo?.isOwner && messageIndex === chat.messages.length - 1" type="button" @click="regenerateLast">重新生成</button>
+              <button v-if="message.role === 'assistant' && chat.shareInfo?.isOwner && index === chat.messages.length - 1" type="button" @click="regenerateLast">重新生成</button>
               <button v-if="message.role === 'assistant'" type="button" @click="copyMessage(message)">复制</button>
               <button v-if="message.role === 'assistant' && !chat.isReadonly" type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === true" @click="voteMessage(message.id, 'up')">👍</button>
               <button v-if="message.role === 'assistant' && !chat.isReadonly" type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === false && chat.votes.some((vote) => vote.messageId === message.id)" @click="voteMessage(message.id, 'down')">👎</button>
