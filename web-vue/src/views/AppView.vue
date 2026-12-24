@@ -37,10 +37,28 @@ function renderMarkdown(message: ChatMessage) {
   return DOMPurify.sanitize(marked.parse(raw, { async: false }) as string);
 }
 function extraParts(message: ChatMessage) {
-  return message.parts.filter((part) => part.type !== "text" && part.type !== "file" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
+  return message.parts.filter((part) => part.type !== "text" && part.type !== "file" && part.type !== "reasoning" && part.type !== "source-url" && part.type !== "data-web-source" && part.type !== "data-delivered-file" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
 }
 function fileParts(message: ChatMessage) {
   return message.parts.filter((part) => part.type === "file").map((part) => part as { type: "file"; filename?: string; url: string; mediaType: string });
+}
+function reasoningParts(message: ChatMessage) {
+  return message.parts.filter((part) => part.type === "reasoning") as Array<{ type: "reasoning"; text: string; state?: string; durationMs?: number }>;
+}
+function sourceParts(message: ChatMessage) {
+  return message.parts.flatMap((part) => {
+    const raw = part as Record<string, unknown>;
+    const data = raw.data && typeof raw.data === "object" ? raw.data as Record<string, unknown> : raw;
+    const url = typeof data.url === "string" ? data.url : "";
+    if (!/^https?:\\/\\//i.test(url)) return [];
+    return [{ url, title: String(data.title || url), snippet: typeof data.snippet === "string" ? data.snippet : "" }];
+  }).filter((part) => part.url);
+}
+function deliveredFiles(message: ChatMessage) {
+  return message.parts.filter((part) => part.type === "data-delivered-file").map((part) => {
+    const data = (part as Record<string, unknown>).data as Record<string, unknown>;
+    return { url: String(data.url || ""), name: String(data.filename || "下载文件"), contentType: String(data.contentType || "") };
+  }).filter((file) => file.url.startsWith("/") || /^https?:\\/\\//i.test(file.url));
 }
 function approvalParts(message: ChatMessage) {
   return message.parts.filter((part) => (part as Record<string, unknown>).state === "approval-requested") as Array<{ type: string; toolCallId: string; toolName?: string; approval: { id: string } }>;
@@ -166,6 +184,13 @@ watch(chatIdFromRoute, async (id, oldId) => {
             <div class="message-role">{{ message.role === "user" ? "你" : "PiWork" }}</div>
             <div v-if="message.parts.some((part) => part.type === 'text')" class="message-content" v-html="renderMarkdown(message)"></div>
             <div v-for="(file, fileIndex) in fileParts(message)" :key="fileIndex" class="attachment-chip"><a :href="file.url" target="_blank" rel="noopener noreferrer">{{ file.filename || "附件" }}</a></div>
+            <details v-for="(part, reasoningIndex) in reasoningParts(message)" :key="'reasoning-' + reasoningIndex" class="runtime-part">
+              <summary>思考过程</summary><pre>{{ part.text }}</pre>
+            </details>
+            <div v-for="source in sourceParts(message)" :key="source.url" class="source-card">
+              <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a><p v-if="source.snippet">{{ source.snippet }}</p>
+            </div>
+            <div v-for="file in deliveredFiles(message)" :key="file.url" class="attachment-chip"><a :href="file.url" target="_blank" rel="noopener noreferrer">{{ file.name }}</a></div>
             <details v-for="(part, partIndex) in extraParts(message)" :key="partIndex" class="runtime-part">
               <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
               <pre>{{ JSON.stringify(part, null, 2) }}</pre>
