@@ -76,7 +76,7 @@ function extraLabel(part: Record<string, unknown>) {
 }
 async function send() {
   const text = draft.value;
-  if ((!text.trim() && selectedFiles.value.length === 0) || chat.isBusy) return;
+  if ((!text.trim() && selectedFiles.value.length === 0 && pendingAttachments.value.length === 0) || chat.isBusy) return;
   if (!chat.chatId) {
     chat.newChat();
     await router.replace({ name: "chat", params: { id: chat.chatId } });
@@ -103,6 +103,9 @@ async function send() {
   await chat.send(text, attachments);
 }
 async function newChat() {
+  pendingAttachments.value = [];
+  selectedFiles.value = [];
+  draft.value = "";
   chat.newChat();
   await router.push({ name: "chat", params: { id: chat.chatId } });
 }
