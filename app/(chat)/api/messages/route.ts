@@ -4,7 +4,7 @@ import {
   getChatAccess,
   listChatParticipants,
 } from "@/lib/db/chat-share-queries";
-import { getMessagesByChatId } from "@/lib/db/queries";
+import { deleteMessagesByChatIdAfterTimestamp, getChatById, getMessageById, getMessagesByChatId } from "@/lib/db/queries";
 import { convertToUIMessages } from "@/lib/utils";
 
 export async function GET(request: Request) {
@@ -56,4 +56,18 @@ export async function GET(request: Request) {
     userId: chat.userId,
     visibility: chat.visibility,
   });
+}
+
+/** Delete the selected message and every later message; owner-only, matching the original edit/regenerate flow. */
+export async function DELETE(request: Request) {
+  const session = await auth();
+  if (!session?.user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id) return Response.json({ error: "messageIdRequired" }, { status: 400 });
+  const [target] = await getMessageById({ id });
+  if (!target) return Response.json({ error: "not_found" }, { status: 404 });
+  const chat = await getChatById({ id: target.chatId });
+  if (!chat || chat.userId !== session.user.id) return Response.json({ error: "forbidden" }, { status: 403 });
+  await deleteMessagesByChatIdAfterTimestamp({ chatId: target.chatId, timestamp: target.createdAt });
+  return new Response(null, { status: 204 });
 }
