@@ -17,6 +17,8 @@ const taskPrompt = ref("");
 const taskCron = ref("0 9 * * *");
 const taskTimezone = ref("Asia/Shanghai");
 const uploadFile = ref<File | null>(null);
+const projectSourceFile = ref<File | null>(null);
+const projectName = ref("");
 const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
@@ -89,11 +91,13 @@ async function load() {
   error.value = "";
   try {
     if (page.value === "project") {
-      const [project, chats] = await Promise.all([
+      const [project, chats, sources] = await Promise.all([
         apiFetch<{ project: ResourceRecord }>(endpoint.value),
-        apiFetch<{ chats: ResourceRecord[] }>(`${endpoint.value}/chats`),
+        apiFetch<{ chats: ResourceRecord[] }>(endpoint.value + "/chats"),
+        apiFetch<{ sources: ResourceRecord[] }>(endpoint.value + "/sources"),
       ]);
-      data.value = { project: project.project, chats: chats.chats };
+      projectName.value = String(project.project.name || "");
+      data.value = { project: project.project, chats: chats.chats, sources: sources.sources };
     } else {
       data.value = await apiFetch(endpoint.value);
     }
@@ -167,6 +171,47 @@ async function taskAction(item: ResourceRecord, action: "pause" | "resume" | "ru
     error.value = cause instanceof Error ? cause.message : "任务操作失败";
   }
 }
+async function saveProjectName() {
+  if (!projectName.value.trim()) return;
+  try {
+    await apiFetch(endpoint.value, { method: "PATCH", body: JSON.stringify({ name: projectName.value.trim() }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "项目名称保存失败";
+  }
+}
+async function deleteProject() {
+  if (!window.confirm("确定删除此项目及其项目资料吗？")) return;
+  try {
+    await apiFetch(endpoint.value, { method: "DELETE" });
+    await router.replace({ name: "projects" });
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "项目删除失败";
+  }
+}
+async function uploadProjectSource() {
+  if (!projectSourceFile.value) return;
+  const form = new FormData();
+  form.append("file", projectSourceFile.value);
+  try {
+    const response = await fetch(endpoint.value + "/sources", { method: "POST", credentials: "include", body: form });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "项目资料上传失败");
+    projectSourceFile.value = null;
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "项目资料上传失败";
+  }
+}
+async function deleteProjectSource(sourceId: string) {
+  if (!window.confirm("确定移除此项目资料吗？")) return;
+  try {
+    await apiFetch(endpoint.value + "/sources/" + encodeURIComponent(sourceId), { method: "DELETE" });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "资料删除失败";
+  }
+}
 async function createProjectChat() {
   const result = await apiFetch<{ chat: { id: string } }>(`/api/projects/${encodeURIComponent(projectId.value)}/chats`, {
     method: "POST",
@@ -231,7 +276,10 @@ watch(() => route.fullPath, load);
         <p v-if="loading" class="muted">正在加载…</p>
         <p v-else-if="error" class="error" role="alert">{{ error }}</p>
         <div v-else-if="page === 'project' && data" class="resource-list">
-          <h2>{{ recordTitle((data as ResourceRecord).project as ResourceRecord) }}</h2>
+          <form class="resource-create" @submit.prevent="saveProjectName"><input v-model="projectName" maxlength="128" aria-label="项目名称" /><button class="send-button">保存名称</button><button type="button" class="icon-button danger" @click="deleteProject">删除项目</button></form>
+          <h2>项目资料</h2>
+          <form class="resource-create upload-form" @submit.prevent="uploadProjectSource"><input type="file" @change="projectSourceFile = ($event.target as HTMLInputElement).files?.[0] || null" /><button class="send-button" :disabled="!projectSourceFile">上传资料</button></form>
+          <article v-for="source in rows((data as ResourceRecord).sources)" :key="String(source.id)" class="resource-row"><strong>{{ recordTitle(source) }}</strong><span>{{ display(source.type || source.size) }}</span><button class="icon-button danger" @click="deleteProjectSource(String(source.id))">移除</button></article>
           <p class="muted">项目聊天</p>
           <button v-for="item in rows((data as ResourceRecord).chats)" :key="String(item.id)" class="resource-row" @click="router.push({ name: 'project-chat', params: { projectId, id: String(item.id) } })">
             <strong>{{ recordTitle(item) }}</strong><span>{{ display(item.updatedAt || item.createdAt) }}</span>
