@@ -6,10 +6,16 @@ const router = createRouter({
   routes: [
     { path: "/login", name: "login", component: () => import("../views/LoginView.vue"), meta: { public: true } },
     { path: "/chat/:id?", name: "chat", component: () => import("../views/AppView.vue") },
+    { path: "/projects/:projectId/chat/:id", name: "project-chat", component: () => import("../views/AppView.vue") },
+    { path: "/projects/:projectId", name: "project", component: () => import("../views/ResourceView.vue") },
+    { path: "/projects", name: "projects", component: () => import("../views/ResourceView.vue") },
+    { path: "/documents/:pathMatch(.*)*", name: "documents", component: () => import("../views/ResourceView.vue") },
+    { path: "/skills", name: "skills", component: () => import("../views/ResourceView.vue") },
+    { path: "/scheduled-tasks", name: "scheduled-tasks", component: () => import("../views/ResourceView.vue") },
+    { path: "/admin/:pathMatch(.*)*", name: "admin", component: () => import("../views/ResourceView.vue") },
     { path: "/:pathMatch(.*)*", name: "app", component: () => import("../views/AppView.vue") },
   ],
 });
-
 router.beforeEach(async (to) => {
   if (to.meta.public) return true;
   const session = useSessionStore();
