@@ -128,3 +128,5 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .message-actions { display: flex; gap: 7px; margin-top: 7px; color: #7f8da2; font-size: 11px; }
 .message-actions button { padding: 4px 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; }
 .message-actions button:hover,.message-actions button[aria-pressed="true"] { border-color: #354155; color: #e5e7eb; background: #182235; }
+
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
