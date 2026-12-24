@@ -16,6 +16,8 @@ const name = ref("");
 const taskPrompt = ref("");
 const taskCron = ref("0 9 * * *");
 const taskTimezone = ref("Asia/Shanghai");
+const uploadFile = ref<File | null>(null);
+const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
 const page = computed<PageKey>(() => {
@@ -119,6 +121,25 @@ async function createItem() {
     creating.value = false;
   }
 }
+async function uploadLibraryFile() {
+  if (!uploadFile.value || uploading.value) return;
+  uploading.value = true;
+  error.value = "";
+  try {
+    const form = new FormData();
+    form.append("file", uploadFile.value);
+    form.append("library", "true");
+    const response = await fetch("/api/files/upload", { method: "POST", credentials: "include", body: form });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "文件上传失败");
+    uploadFile.value = null;
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "文件上传失败";
+  } finally {
+    uploading.value = false;
+  }
+}
 async function createTask() {
   if (!taskPrompt.value.trim() || creating.value) return;
   creating.value = true;
@@ -197,6 +218,10 @@ watch(() => route.fullPath, load);
         <form v-if="page === 'projects' || page === 'documents'" class="resource-create" @submit.prevent="createItem">
           <input v-model="name" :placeholder="page === 'projects' ? '输入项目名称' : '输入文件夹名称'" maxlength="128" />
           <button class="send-button" :disabled="!name.trim() || creating">{{ creating ? "创建中…" : "创建" }}</button>
+        </form>
+        <form v-if="page === 'documents'" class="resource-create upload-form" @submit.prevent="uploadLibraryFile">
+          <input type="file" @change="uploadFile = ($event.target as HTMLInputElement).files?.[0] || null" />
+          <button class="send-button" :disabled="!uploadFile || uploading">{{ uploading ? "上传中…" : "上传文件" }}</button>
         </form>
         <form v-if="page === 'tasks'" class="task-create" @submit.prevent="createTask">
           <label>任务指令<textarea v-model="taskPrompt" rows="3" maxlength="10000" placeholder="例如：每天检查项目进度并生成摘要" required /></label>
