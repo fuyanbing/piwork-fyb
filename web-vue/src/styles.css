@@ -111,3 +111,11 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .activity-list { display: grid; gap: 5px; }
 .activity-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 9px 0; border-bottom: 1px solid #263246; color: #aebbd0; font-size: 12px; }
 @media(max-width:600px) { .activity-row { grid-template-columns: 1fr 1fr; } .activity-row span:last-child { grid-column: 1 / -1; } }
+
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; color: #77869c; font-size: 12px; }
+.breadcrumbs button { border: 0; color: #a5b4fc; background: transparent; }
+.library-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,220px) auto; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #293447; border-radius: 9px; background: #111827; }
+.library-name { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; border: 0; color: #dbe4f0; background: transparent; text-align: left; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.library-icon { flex: 0 0 auto; }
+.library-meta { overflow: hidden; color: #8190a5; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+@media(max-width:620px) { .library-row { grid-template-columns: minmax(0,1fr) auto; } .library-meta { grid-column: 1; grid-row: 2; } }
