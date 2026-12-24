@@ -21,6 +21,7 @@ export const useChatStore = defineStore("chat", {
   state: () => ({
     chats: [] as ChatSummary[],
     messages: [] as ChatMessage[],
+    votes: [] as Array<{ chatId: string; messageId: string; isUpvoted: boolean }>,
     models: [] as ModelInfo[],
     selectedModelId: "",
     defaultModelId: "",
@@ -70,6 +71,7 @@ export const useChatStore = defineStore("chat", {
       try {
         const data = await apiFetch<MessageResponse>(`/api/messages?chatId=${encodeURIComponent(id)}`);
         this.messages = data.messages || [];
+        this.votes = await apiFetch<Array<{ chatId: string; messageId: string; isUpvoted: boolean }>>("/api/vote?chatId=" + encodeURIComponent(id)).catch(() => []);
         this.visibility = data.visibility || "private";
         this.isReadonly = Boolean(data.isReadonly);
         if (!this.isReadonly) await this.resumeChat(id);
@@ -103,6 +105,7 @@ export const useChatStore = defineStore("chat", {
 
     newChat() {
       this.abortController?.abort();
+      this.votes = [];
       this.chatId = createId();
       this.messages = [];
       this.visibility = "private";
@@ -285,6 +288,18 @@ export const useChatStore = defineStore("chat", {
       } finally {
         reader.releaseLock();
       }
+    },
+
+    async voteMessage(messageId: string, type: "up" | "down") {
+      if (!this.chatId) return;
+      await apiFetch("/api/vote", {
+        method: "PATCH",
+        body: JSON.stringify({ chatId: this.chatId, messageId, type }),
+      });
+      this.votes = [
+        ...this.votes.filter((vote) => vote.messageId !== messageId),
+        { chatId: this.chatId, messageId, isUpvoted: type === "up" },
+      ];
     },
 
     async respondToolApproval(toolCallId: string, approved: boolean) {
