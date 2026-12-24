@@ -119,3 +119,8 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .library-icon { flex: 0 0 auto; }
 .library-meta { overflow: hidden; color: #8190a5; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 @media(max-width:620px) { .library-row { grid-template-columns: minmax(0,1fr) auto; } .library-meta { grid-column: 1; grid-row: 2; } }
+
+.approval-card { max-width: min(100%,700px); display: grid; gap: 10px; margin: 12px 0; padding: 14px; border: 1px solid #806b3e; border-radius: 10px; color: #e5d7b2; background: #292315; font-size: 13px; }
+.approval-card p { margin: 0; color: #b9aa83; }
+.approval-card > div { display: flex; align-items: center; gap: 12px; }
+.approval-card .icon-button.danger { color: #fca5a5; }
