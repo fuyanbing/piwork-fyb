@@ -101,6 +101,7 @@ watch(chatIdFromRoute, async (id, oldId) => {
         <RouterLink class="nav-item" to="/documents">文档库</RouterLink>
         <RouterLink class="nav-item" to="/skills">Skills</RouterLink>
         <RouterLink class="nav-item" to="/scheduled-tasks">定时任务</RouterLink>
+        <RouterLink class="nav-item" to="/settings/profile">个人设置</RouterLink>
         <RouterLink class="nav-item" to="/admin">管理后台</RouterLink>
       </nav>
       <div class="sidebar-footer">
