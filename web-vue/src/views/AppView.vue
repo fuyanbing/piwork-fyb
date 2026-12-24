@@ -29,6 +29,9 @@ function extraParts(message: ChatMessage) {
 function fileParts(message: ChatMessage) {
   return message.parts.filter((part) => part.type === "file").map((part) => part as { type: "file"; filename?: string; url: string; mediaType: string });
 }
+function approvalParts(message: ChatMessage) {
+  return message.parts.filter((part) => (part as Record<string, unknown>).state === "approval-requested") as Array<{ type: string; toolCallId: string; toolName?: string; approval: { id: string } }>;
+}
 function onFilesSelected(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files || []);
@@ -132,6 +135,11 @@ watch(chatIdFromRoute, async (id, oldId) => {
               <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
               <pre>{{ JSON.stringify(part, null, 2) }}</pre>
             </details>
+            <div v-for="approval in approvalParts(message)" :key="approval.toolCallId" class="approval-card">
+              <strong>工具需要授权：{{ approval.toolName || approval.type }}</strong>
+              <p>Agent 请求执行此工具。确认前不会继续执行。</p>
+              <div><button class="send-button" :disabled="chat.isBusy" @click="chat.respondToolApproval(approval.toolCallId, true)">允许执行</button><button class="icon-button danger" :disabled="chat.isBusy" @click="chat.respondToolApproval(approval.toolCallId, false)">拒绝</button></div>
+            </div>
           </article>
           <div v-if="chat.isBusy" class="stream-indicator">PiWork 正在处理…</div>
         </div>
