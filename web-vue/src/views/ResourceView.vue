@@ -5,6 +5,7 @@ import { apiFetch, createId } from "../api/client";
 import { useSessionStore } from "../stores/session";
 
 type ResourceRecord = Record<string, unknown>;
+type PageKey = "projects" | "project" | "documents" | "skills" | "tasks" | "admin" | "unknown";
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
@@ -14,7 +15,7 @@ const data = ref<unknown>(null);
 const name = ref("");
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
-const page = computed(() => {
+const page = computed<PageKey>(() => {
   if (route.path === "/projects") return "projects";
   if (route.path.startsWith("/projects/")) return "project";
   if (route.path.startsWith("/documents")) return "documents";
