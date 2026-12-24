@@ -139,3 +139,10 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .history-search { display: flex; gap: 5px; }
 .history-search input { min-width: 0; width: 100%; padding: 8px 9px; border: 1px solid #2b374a; border-radius: 7px; color: #dbe4f0; background: #101a2a; font-size: 12px; }
 .history-search button { padding: 0 8px; border: 1px solid #354155; border-radius: 7px; color: #aebbd0; background: #202b3e; font-size: 11px; }
+
+.history-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.history-row .history-item { min-width: 0; flex: 1; }
+.history-actions { display: flex; flex: 0 0 auto; opacity: 0; }
+.history-row:hover .history-actions,.history-row:focus-within .history-actions { opacity: 1; }
+.history-actions button { width: 23px; height: 25px; border: 0; border-radius: 5px; color: #7f8da2; background: transparent; }
+.history-actions button:hover { color: #e5e7eb; background: #2a374c; }
