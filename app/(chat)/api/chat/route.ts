@@ -844,6 +844,19 @@ export async function POST(request: Request) {
   }
 }
 
+
+export async function PATCH(request: Request) {
+  const session = await auth();
+  if (!session?.user) return new ChatbotError("unauthorized:chat").toResponse();
+  const input = await request.json().catch(() => null);
+  const parsed = z.object({ id: z.uuid(), title: z.string().trim().min(1).max(256) }).strict().safeParse(input);
+  if (!parsed.success) return new ChatbotError("bad_request:api").toResponse();
+  const chat = await getChatById({ id: parsed.data.id });
+  if (!chat || chat.userId !== session.user.id) return new ChatbotError("forbidden:chat").toResponse();
+  await updateChatTitleById({ chatId: chat.id, title: parsed.data.title });
+  return Response.json({ success: true, id: chat.id, title: parsed.data.title });
+}
+
 export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
