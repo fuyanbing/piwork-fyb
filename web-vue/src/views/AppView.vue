@@ -50,7 +50,7 @@ function sourceParts(message: ChatMessage) {
     const raw = part as Record<string, unknown>;
     const data = raw.data && typeof raw.data === "object" ? raw.data as Record<string, unknown> : raw;
     const url = typeof data.url === "string" ? data.url : "";
-    if (!/^https?:\\/\\//i.test(url)) return [];
+    if (!url.startsWith("https://") && !url.startsWith("http://")) return [];
     return [{ url, title: String(data.title || url), snippet: typeof data.snippet === "string" ? data.snippet : "" }];
   }).filter((part) => part.url);
 }
@@ -58,7 +58,7 @@ function deliveredFiles(message: ChatMessage) {
   return message.parts.filter((part) => part.type === "data-delivered-file").map((part) => {
     const data = (part as Record<string, unknown>).data as Record<string, unknown>;
     return { url: String(data.url || ""), name: String(data.filename || "下载文件"), contentType: String(data.contentType || "") };
-  }).filter((file) => file.url.startsWith("/") || /^https?:\\/\\//i.test(file.url));
+  }).filter((file) => file.url.startsWith("/") || file.url.startsWith("https://") || file.url.startsWith("http://"));
 }
 function approvalParts(message: ChatMessage) {
   return message.parts.filter((part) => (part as Record<string, unknown>).state === "approval-requested") as Array<{ type: string; toolCallId: string; toolName?: string; approval: { id: string } }>;
