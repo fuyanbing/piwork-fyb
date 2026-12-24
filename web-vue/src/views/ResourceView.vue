@@ -39,7 +39,7 @@ const title = computed(() => {
       "/admin/tools": "MCP 与工具",
       "/admin/settings": "搜索设置",
     };
-    return labels[route.path.replace(/\\/$/, "")] || "管理控制台";
+    return labels[route.path.replace(/\/$/, "")] || "管理控制台";
   }
   return ({
     projects: "项目空间",
@@ -52,7 +52,7 @@ const title = computed(() => {
   } as Record<PageKey, string>)[page.value];
 });
 const adminEndpoint = computed(() => {
-  const path = route.path.replace(/\\/$/, "");
+  const path = route.path.replace(/\/$/, "");
   const endpoints: Record<string, string> = {
     "/admin": "/api/admin/overview",
     "/admin/models": "/api/admin/model-plugins",
