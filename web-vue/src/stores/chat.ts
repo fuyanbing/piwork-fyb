@@ -337,6 +337,17 @@ export const useChatStore = defineStore("chat", {
       return result.id || result.chatId || "";
     },
 
+    async renameChat(id: string, title: string) {
+      await apiFetch("/api/chat", { method: "PATCH", body: JSON.stringify({ id, title }) });
+      const item = this.chats.find((chat) => chat.id === id);
+      if (item) item.title = title;
+    },
+    async deleteChat(id: string) {
+      await apiFetch("/api/chat?id=" + encodeURIComponent(id), { method: "DELETE" });
+      this.chats = this.chats.filter((chat) => chat.id !== id);
+      if (this.chatId === id) this.newChat();
+    },
+
     async deleteTrailingMessages(messageId: string) {
       await apiFetch("/api/messages?id=" + encodeURIComponent(messageId), { method: "DELETE" });
       const index = this.messages.findIndex((message) => message.id === messageId);
