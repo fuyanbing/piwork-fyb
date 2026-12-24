@@ -5,7 +5,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { useSessionStore } from "../stores/session";
 import { useChatStore } from "../stores/chat";
-import type { ChatMessage } from "../types/chat";
+import type { ChatMessage, ChatSummary } from "../types/chat";
 
 const router = useRouter();
 const route = useRoute();
@@ -16,6 +16,9 @@ const selectedFiles = ref<File[]>([]);
 const pendingAttachments = ref<Array<{ filename: string; mediaType: string; url: string }>>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
 const actionNotice = ref("");
+const historyQuery = ref("");
+const searchResults = ref<ChatSummary[]>([]);
+const searchingHistory = ref(false);
 const chatIdFromRoute = computed(() => typeof route.params.id === "string" ? route.params.id : "");
 
 function messageText(message: ChatMessage) {
@@ -109,6 +112,13 @@ async function newChat() {
   chat.newChat();
   await router.push({ name: "chat", params: { id: chat.chatId } });
 }
+async function searchHistory() {
+  if (!historyQuery.value.trim()) { searchResults.value = []; return; }
+  searchingHistory.value = true;
+  try { searchResults.value = await fetch("/api/history/search?q=" + encodeURIComponent(historyQuery.value.trim()), { credentials: "include" }).then(async (response) => { if (!response.ok) throw new Error("搜索失败"); return response.json(); }); }
+  catch (cause) { chat.error = cause instanceof Error ? cause.message : "搜索失败"; }
+  finally { searchingHistory.value = false; }
+}
 async function openChat(id: string) {
   await router.push({ name: "chat", params: { id } });
 }
@@ -174,9 +184,10 @@ watch(chatIdFromRoute, async (id, oldId) => {
       <a class="brand" href="/" @click.prevent="newChat"><span class="brand-mark small">π</span> PiWork</a>
       <button class="new-chat-button" type="button" @click="newChat">＋ 新建对话</button>
       <div class="sidebar-section-title">最近对话</div>
+      <form class="history-search" @submit.prevent="searchHistory"><input v-model="historyQuery" placeholder="搜索对话…" /><button type="submit" :disabled="searchingHistory">{{ searchingHistory ? "…" : "搜索" }}</button></form>
       <div class="history-list">
-        <button v-for="item in chat.chats" :key="item.id" class="history-item" :class="{ selected: item.id === chat.chatId }" type="button" @click="openChat(item.id)">{{ item.title || "新对话" }}</button>
-        <p v-if="!chat.chats.length && !chat.loadingHistory" class="sidebar-empty">暂无历史对话</p>
+        <button v-for="item in (historyQuery.trim() ? searchResults : chat.chats)" :key="item.id" class="history-item" :class="{ selected: item.id === chat.chatId }" type="button" @click="openChat(item.id)">{{ item.title || "新对话" }}</button>
+        <p v-if="!(historyQuery.trim() ? searchResults : chat.chats).length && !chat.loadingHistory" class="sidebar-empty">{{ historyQuery.trim() ? "没有匹配的对话" : "暂无历史对话" }}</p>
       </div>
       <nav class="nav-list" aria-label="工作区导航">
         <RouterLink class="nav-item" to="/projects">项目</RouterLink>
