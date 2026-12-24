@@ -13,6 +13,7 @@ const session = useSessionStore();
 const chat = useChatStore();
 const draft = ref("");
 const selectedFiles = ref<File[]>([]);
+const pendingAttachments = ref<Array<{ filename: string; mediaType: string; url: string }>>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
 const actionNotice = ref("");
 const chatIdFromRoute = computed(() => typeof route.params.id === "string" ? route.params.id : "");
@@ -97,7 +98,9 @@ async function send() {
   }
   draft.value = "";
   selectedFiles.value = [];
-  await chat.send(text, uploaded);
+  const attachments = [...pendingAttachments.value, ...uploaded];
+  pendingAttachments.value = [];
+  await chat.send(text, attachments);
 }
 async function newChat() {
   chat.newChat();
@@ -105,6 +108,30 @@ async function newChat() {
 }
 async function openChat(id: string) {
   await router.push({ name: "chat", params: { id } });
+}
+async function editMessage(message: ChatMessage) {
+  if (!chat.shareInfo?.isOwner || chat.isBusy) return;
+  try {
+    const files = fileParts(message).map((file) => ({ filename: file.filename || "附件", mediaType: file.mediaType, url: file.url }));
+    await chat.deleteTrailingMessages(message.id);
+    draft.value = messageText(message);
+    pendingAttachments.value = files;
+  } catch (cause) {
+    chat.error = cause instanceof Error ? cause.message : "编辑消息失败";
+  }
+}
+async function regenerateLast() {
+  if (!chat.shareInfo?.isOwner || chat.isBusy) return;
+  const lastUser = [...chat.messages].reverse().find((message) => message.role === "user");
+  if (!lastUser) return;
+  try {
+    const text = messageText(lastUser);
+    const files = fileParts(lastUser).map((file) => ({ filename: file.filename || "附件", mediaType: file.mediaType, url: file.url }));
+    await chat.deleteTrailingMessages(lastUser.id);
+    await chat.send(text, files);
+  } catch (cause) {
+    chat.error = cause instanceof Error ? cause.message : "重新生成失败";
+  }
 }
 async function shareChat() {
   try {
@@ -195,10 +222,12 @@ watch(chatIdFromRoute, async (id, oldId) => {
               <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
               <pre>{{ JSON.stringify(part, null, 2) }}</pre>
             </details>
-            <div v-if="message.role === 'assistant' && !chat.isBusy && !chat.isReadonly && message.id" class="message-actions">
-              <button type="button" @click="copyMessage(message)">复制</button>
-              <button type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === true" @click="voteMessage(message.id, 'up')">👍</button>
-              <button type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === false && chat.votes.some((vote) => vote.messageId === message.id)" @click="voteMessage(message.id, 'down')">👎</button>
+            <div v-if="!chat.isBusy && message.id && (message.role === 'assistant' || (message.role === 'user' && chat.shareInfo?.isOwner))" class="message-actions">
+              <button v-if="message.role === 'user' && chat.shareInfo?.isOwner" type="button" @click="editMessage(message)">编辑</button>
+              <button v-if="message.role === 'assistant' && chat.shareInfo?.isOwner && messageIndex === chat.messages.length - 1" type="button" @click="regenerateLast">重新生成</button>
+              <button v-if="message.role === 'assistant'" type="button" @click="copyMessage(message)">复制</button>
+              <button v-if="message.role === 'assistant' && !chat.isReadonly" type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === true" @click="voteMessage(message.id, 'up')">👍</button>
+              <button v-if="message.role === 'assistant' && !chat.isReadonly" type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === false && chat.votes.some((vote) => vote.messageId === message.id)" @click="voteMessage(message.id, 'down')">👎</button>
             </div>
             <div v-for="approval in approvalParts(message)" :key="approval.toolCallId" class="approval-card">
               <strong>工具需要授权：{{ approval.toolName || approval.type }}</strong>
