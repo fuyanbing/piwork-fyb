@@ -24,22 +24,57 @@ const page = computed<PageKey>(() => {
   if (route.path.startsWith("/admin")) return "admin";
   return "unknown";
 });
-const title = computed(() => ({
-  projects: "项目空间",
-  project: "项目详情",
-  documents: "文档库",
-  skills: "Skills",
-  tasks: "定时任务",
-  admin: "管理控制台",
-  unknown: "工作区",
-}[page.value]));
+const title = computed(() => {
+  if (page.value === "admin") {
+    const labels: Record<string, string> = {
+      "/admin": "管理控制台",
+      "/admin/models": "模型与供应商",
+      "/admin/organization": "组织架构",
+      "/admin/members": "成员管理",
+      "/admin/conversations": "对话记录",
+      "/admin/sandboxes": "沙箱管理",
+      "/admin/sandbox-settings": "沙箱设置",
+      "/admin/skills": "Skills 管理",
+      "/admin/token-statistics": "Token 统计",
+      "/admin/tools": "MCP 与工具",
+      "/admin/settings": "搜索设置",
+    };
+    return labels[route.path.replace(/\\/$/, "")] || "管理控制台";
+  }
+  return ({
+    projects: "项目空间",
+    project: "项目详情",
+    documents: "文档库",
+    skills: "Skills",
+    tasks: "定时任务",
+    admin: "管理控制台",
+    unknown: "工作区",
+  } as Record<PageKey, string>)[page.value];
+});
+const adminEndpoint = computed(() => {
+  const path = route.path.replace(/\\/$/, "");
+  const endpoints: Record<string, string> = {
+    "/admin": "/api/admin/overview",
+    "/admin/models": "/api/admin/model-plugins",
+    "/admin/organization": "/api/admin/organization",
+    "/admin/members": "/api/admin/members",
+    "/admin/conversations": "/api/admin/conversations",
+    "/admin/sandboxes": "/api/admin/sandboxes",
+    "/admin/sandbox-settings": "/api/admin/sandbox-settings",
+    "/admin/skills": "/api/admin/skills",
+    "/admin/token-statistics": "/api/admin/token-statistics",
+    "/admin/tools": "/api/admin/mcp-servers",
+    "/admin/settings": "/api/admin/search-settings",
+  };
+  return endpoints[path] || "/api/admin/overview";
+});
 const endpoint = computed(() => ({
   projects: "/api/projects",
   project: `/api/projects/${encodeURIComponent(projectId.value)}`,
   documents: "/api/library",
   skills: "/api/skills",
   tasks: "/api/scheduled-tasks",
-  admin: "/api/admin/overview",
+  admin: adminEndpoint.value,
   unknown: "",
 }[page.value]));
 
