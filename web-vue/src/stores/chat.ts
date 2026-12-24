@@ -72,8 +72,30 @@ export const useChatStore = defineStore("chat", {
         this.messages = data.messages || [];
         this.visibility = data.visibility || "private";
         this.isReadonly = Boolean(data.isReadonly);
+        if (!this.isReadonly) await this.resumeChat(id);
       } finally {
         this.loadingMessages = false;
+      }
+    },
+
+    async resumeChat(id: string) {
+      const response = await fetch(`/api/chat/${encodeURIComponent(id)}/stream`, {
+        credentials: "include",
+        headers: { Accept: "text/event-stream" },
+      });
+      if (response.status === 204 || !response.body) return;
+      if (!response.ok) return;
+
+      const assistant: ChatMessage = { id: "", role: "assistant", parts: [] };
+      this.messages.push(assistant);
+      this.status = "streaming";
+      try {
+        await this.consumeStream(response.body, assistant);
+        if (!messageText(assistant).trim() && assistant.parts.length === 0) {
+          this.messages = this.messages.filter((item) => item !== assistant);
+        }
+      } finally {
+        this.status = "ready";
       }
     },
 
