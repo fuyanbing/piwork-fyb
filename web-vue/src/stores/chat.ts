@@ -57,7 +57,8 @@ export const useChatStore = defineStore("chat", {
     async loadHistory() {
       this.loadingHistory = true;
       try {
-        this.chats = await apiFetch<ChatSummary[]>("/api/history?limit=50");
+        const result = await apiFetch<{ chats: ChatSummary[] }>("/api/history?limit=50");
+        this.chats = result.chats || [];
       } finally {
         this.loadingHistory = false;
       }
