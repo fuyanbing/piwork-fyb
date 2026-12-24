@@ -22,6 +22,8 @@ export const useChatStore = defineStore("chat", {
     chats: [] as ChatSummary[],
     messages: [] as ChatMessage[],
     votes: [] as Array<{ chatId: string; messageId: string; isUpvoted: boolean }>,
+    shareInfo: null as { isOwner: boolean; invite: { expiresAt: string } | null } | null,
+    shareLink: "",
     models: [] as ModelInfo[],
     selectedModelId: "",
     defaultModelId: "",
@@ -72,6 +74,7 @@ export const useChatStore = defineStore("chat", {
         const data = await apiFetch<MessageResponse>(`/api/messages?chatId=${encodeURIComponent(id)}`);
         this.messages = data.messages || [];
         this.votes = await apiFetch<Array<{ chatId: string; messageId: string; isUpvoted: boolean }>>("/api/vote?chatId=" + encodeURIComponent(id)).catch(() => []);
+        this.shareInfo = await apiFetch<{ isOwner: boolean; invite: { expiresAt: string } | null }>("/api/chat/share?chatId=" + encodeURIComponent(id)).catch(() => null);
         this.visibility = data.visibility || "private";
         this.isReadonly = Boolean(data.isReadonly);
         if (!this.isReadonly) await this.resumeChat(id);
@@ -106,6 +109,8 @@ export const useChatStore = defineStore("chat", {
     newChat() {
       this.abortController?.abort();
       this.votes = [];
+      this.shareInfo = null;
+      this.shareLink = "";
       this.chatId = createId();
       this.messages = [];
       this.visibility = "private";
@@ -288,6 +293,29 @@ export const useChatStore = defineStore("chat", {
       } finally {
         reader.releaseLock();
       }
+    },
+
+    async createShareLink() {
+      if (!this.chatId) return "";
+      const info = this.shareInfo ?? await apiFetch<{ isOwner: boolean; invite: { expiresAt: string } | null }>("/api/chat/share?chatId=" + encodeURIComponent(this.chatId));
+      if (!info.isOwner) throw new Error("只有对话所有者可以生成分享链接");
+      const created = await apiFetch<{ token: string | null }>("/api/chat/share", {
+        method: "POST",
+        body: JSON.stringify({ chatId: this.chatId, ...(info.invite ? { regenerate: true } : {}) }),
+      });
+      if (!created.token) throw new Error("分享链接未能生成");
+      this.shareLink = window.location.origin + "/chat/" + encodeURIComponent(this.chatId) + "/join?t=" + encodeURIComponent(created.token);
+      this.shareInfo = await apiFetch("/api/chat/share?chatId=" + encodeURIComponent(this.chatId));
+      return this.shareLink;
+    },
+
+    async forkCurrentChat(token?: string) {
+      if (!this.chatId) return "";
+      const result = await apiFetch<{ id: string; chatId?: string }>("/api/chat/fork", {
+        method: "POST",
+        body: JSON.stringify({ chatId: this.chatId, ...(token ? { token } : {}) }),
+      });
+      return result.id || result.chatId || "";
     },
 
     async voteMessage(messageId: string, type: "up" | "down") {
