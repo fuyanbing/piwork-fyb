@@ -21,6 +21,13 @@ function renderMarkdown(message: ChatMessage) {
     .join("");
   return DOMPurify.sanitize(marked.parse(raw, { async: false }) as string);
 }
+function extraParts(message: ChatMessage) {
+  return message.parts.filter((part) => part.type !== "text" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
+}
+function extraLabel(part: Record<string, unknown>) {
+  const data = (part.data && typeof part.data === "object" ? part.data : part) as Record<string, unknown>;
+  return String(data.message || data.title || data.toolName || part.type || "Agent event");
+}
 async function send() {
   const text = draft.value;
   if (!text.trim() || chat.isBusy) return;
@@ -91,7 +98,11 @@ watch(chatIdFromRoute, async (id, oldId) => {
         <div v-else class="messages">
           <article v-for="(message, index) in chat.messages" :key="message.id || message.role + index" class="message" :class="message.role">
             <div class="message-role">{{ message.role === "user" ? "你" : "PiWork" }}</div>
-            <div class="message-content" v-html="renderMarkdown(message)"></div>
+            <div v-if="message.parts.some((part) => part.type === 'text')" class="message-content" v-html="renderMarkdown(message)"></div>
+            <details v-for="(part, partIndex) in extraParts(message)" :key="partIndex" class="runtime-part">
+              <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
+              <pre>{{ JSON.stringify(part, null, 2) }}</pre>
+            </details>
           </article>
           <div v-if="chat.isBusy" class="stream-indicator">PiWork 正在处理…</div>
         </div>
