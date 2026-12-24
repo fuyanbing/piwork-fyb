@@ -336,6 +336,16 @@ export const useChatStore = defineStore("chat", {
       return result.id || result.chatId || "";
     },
 
+    async deleteTrailingMessages(messageId: string) {
+      await apiFetch("/api/messages?id=" + encodeURIComponent(messageId), { method: "DELETE" });
+      const index = this.messages.findIndex((message) => message.id === messageId);
+      if (index >= 0) {
+        const removedIds = new Set(this.messages.slice(index).map((message) => message.id));
+        this.messages = this.messages.slice(0, index);
+        this.votes = this.votes.filter((vote) => !removedIds.has(vote.messageId));
+      }
+    },
+
     async voteMessage(messageId: string, type: "up" | "down") {
       if (!this.chatId) return;
       await apiFetch("/api/vote", {
