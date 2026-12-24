@@ -10,6 +10,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --turbo",
+    "dev:vue": "pnpm --dir web-vue dev",
+    "build:vue": "pnpm --dir web-vue build",
     "build": "tsx lib/db/migrate && next build",
     "start": "next start",
     "check": "ultracite check",
