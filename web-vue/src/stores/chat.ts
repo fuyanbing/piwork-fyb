@@ -94,6 +94,8 @@ export const useChatStore = defineStore("chat", {
         if (!messageText(assistant).trim() && assistant.parts.length === 0) {
           this.messages = this.messages.filter((item) => item !== assistant);
         }
+      } catch (cause) {
+        this.error = cause instanceof Error ? cause.message : "恢复对话失败";
       } finally {
         this.status = "ready";
       }
@@ -229,7 +231,7 @@ export const useChatStore = defineStore("chat", {
           return;
         }
         if (type.startsWith("tool-") || type.startsWith("reasoning-") || type === "source-url" || type === "file") {
-          assistant.parts.push({ type, ...chunk });
+          assistant.parts.push({ ...chunk, type });
         }
       };
 
