@@ -242,6 +242,23 @@ export const useChatStore = defineStore("chat", {
           assistant.parts.push({ type, data: chunk.data });
           return;
         }
+        if (type.startsWith("reasoning-")) {
+          const reasoningId = String(chunk.id || "reasoning");
+          let reasoningPart = assistant.parts.find((part) =>
+            part.type === "reasoning" && (part as Record<string, unknown>).id === reasoningId
+          ) as Record<string, unknown> | undefined;
+          if (!reasoningPart) {
+            reasoningPart = { type: "reasoning", id: reasoningId, text: "", state: "streaming" };
+            assistant.parts.push(reasoningPart as ChatMessage["parts"][number]);
+          }
+          if (type === "reasoning-delta") {
+            reasoningPart.text = String(reasoningPart.text || "") + String(chunk.delta || "");
+          } else if (type === "reasoning-end") {
+            reasoningPart.state = "done";
+            if (typeof chunk.durationMs === "number") reasoningPart.durationMs = chunk.durationMs;
+          }
+          return;
+        }
         if (type.startsWith("tool-")) {
           const toolCallId = String(chunk.toolCallId || "");
           const toolName = String(chunk.toolName || "tool");
