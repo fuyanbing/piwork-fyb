@@ -147,6 +147,10 @@ watch(chatIdFromRoute, async (id, oldId) => {
     <main class="workspace">
       <header class="topbar">
         <span>{{ chat.chatId ? (chat.chats.find((item) => item.id === chat.chatId)?.title || "对话") : "新对话" }}</span>
+        <div class="topbar-actions">
+          <button v-if="chat.shareInfo?.isOwner" class="attach-button" type="button" @click="shareChat">分享</button>
+          <button v-if="chat.isReadonly && chat.chatId" class="attach-button" type="button" @click="forkChat">Fork 对话</button>
+        </div>
         <label class="model-picker"><span>模型</span><select v-model="chat.selectedModelId" :disabled="chat.isBusy">
           <option v-for="model in chat.models" :key="model.id" :value="model.id">{{ model.name || model.id }}</option>
         </select></label>
