@@ -111,9 +111,9 @@ export const useChatStore = defineStore("chat", {
       this.error = "";
     },
 
-    async send(text: string) {
+    async send(text: string, attachments: Array<{ filename: string; mediaType: string; url: string }> = []) {
       const content = text.trim();
-      if (!content || this.isBusy || this.isReadonly) return;
+      if ((!content && attachments.length === 0) || this.isBusy || this.isReadonly) return;
       if (!this.selectedModelId) {
         this.error = "当前账号没有可用模型，请先配置模型。";
         return;
@@ -124,7 +124,10 @@ export const useChatStore = defineStore("chat", {
       const userMessage: ChatMessage = {
         id: createId(),
         role: "user",
-        parts: [{ type: "text", text: content }],
+        parts: [
+          ...(content ? [{ type: "text" as const, text: content }] : []),
+          ...attachments.map((file) => ({ type: "file" as const, ...file })),
+        ],
       };
       this.messages.push(userMessage);
       const assistantMessage: ChatMessage = {
