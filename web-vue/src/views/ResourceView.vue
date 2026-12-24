@@ -19,6 +19,18 @@ const taskTimezone = ref("Asia/Shanghai");
 const uploadFile = ref<File | null>(null);
 const projectSourceFile = ref<File | null>(null);
 const projectName = ref("");
+const memberName = ref("");
+const memberEmail = ref("");
+const memberPassword = ref("");
+const memberRole = ref("member");
+const departmentName = ref("");
+const roleName = ref("");
+const roleDescription = ref("");
+const mcpName = ref("");
+const mcpTransport = ref("http");
+const mcpUrl = ref("");
+const mcpCommand = ref("");
+const mcpDescription = ref("");
 const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
@@ -65,14 +77,17 @@ const adminEndpoint = computed(() => {
     "/admin": "/api/admin/overview",
     "/admin/models": "/api/admin/model-plugins",
     "/admin/organization": "/api/admin/organization",
+    "/admin/roles": "/api/admin/roles",
     "/admin/members": "/api/admin/members",
     "/admin/conversations": "/api/admin/conversations",
     "/admin/sandboxes": "/api/admin/sandboxes",
     "/admin/sandbox-settings": "/api/admin/sandbox-settings",
     "/admin/skills": "/api/admin/skills",
-    "/admin/token-statistics": "/api/admin/token-statistics",
+    "/admin/token-statistics": "/api/admin/token-statistics?start=" + new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10) + "&end=" + new Date().toISOString().slice(0, 10) + "&department=all",
     "/admin/tools": "/api/admin/mcp-servers",
     "/admin/settings": "/api/admin/search-settings",
+    "/admin/upload-settings": "/api/admin/upload-settings",
+    "/admin/pi-packages": "/api/admin/pi-packages/catalog",
   };
   return endpoints[path] || "/api/admin/overview";
 });
@@ -144,6 +159,34 @@ async function uploadLibraryFile() {
     error.value = cause instanceof Error ? cause.message : "文件上传失败";
   } finally {
     uploading.value = false;
+  }
+}
+async function createAdminResource() {
+  if (creating.value) return;
+  creating.value = true;
+  error.value = "";
+  try {
+    if (route.path === "/admin/members") {
+      await apiFetch("/api/admin/members", { method: "POST", body: JSON.stringify({ name: memberName.value.trim(), email: memberEmail.value.trim(), password: memberPassword.value, role: memberRole.value }) });
+      memberName.value = ""; memberEmail.value = ""; memberPassword.value = "";
+    } else if (route.path === "/admin/organization") {
+      await apiFetch("/api/admin/organization", { method: "POST", body: JSON.stringify({ name: departmentName.value.trim(), parentId: null, leaderId: null }) });
+      departmentName.value = "";
+    } else if (route.path === "/admin/roles") {
+      await apiFetch("/api/admin/roles", { method: "POST", body: JSON.stringify({ name: roleName.value.trim(), description: roleDescription.value.trim() }) });
+      roleName.value = ""; roleDescription.value = "";
+    } else if (route.path === "/admin/tools") {
+      const body = mcpTransport.value === "http"
+        ? { name: mcpName.value.trim(), transport: "http", url: mcpUrl.value.trim(), description: mcpDescription.value.trim(), enabled: true, args: [], env: {}, headers: {} }
+        : { name: mcpName.value.trim(), transport: "stdio", command: mcpCommand.value.trim(), description: mcpDescription.value.trim(), enabled: true, args: [], env: {}, headers: {} };
+      await apiFetch("/api/admin/mcp-servers", { method: "POST", body: JSON.stringify(body) });
+      mcpName.value = ""; mcpUrl.value = ""; mcpCommand.value = ""; mcpDescription.value = "";
+    }
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "创建失败";
+  } finally {
+    creating.value = false;
   }
 }
 async function createTask() {
@@ -335,9 +378,28 @@ watch(() => route.fullPath, load);
           </article>
           <p v-if="!rows((data as ResourceRecord)?.skills).length" class="muted">当前没有已启用的 Skills。</p>
         </div>
-        <div v-else-if="page === 'admin'" class="admin-links">
-          <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'组织与成员',to:'/admin/organization'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'系统工具',to:'/admin/tools'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
+        <div v-else-if="page === 'admin' && route.path === '/admin'" class="admin-links">
+          <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'成员管理',to:'/admin/members'},{label:'组织架构',to:'/admin/organization'},{label:'角色权限',to:'/admin/roles'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'沙箱设置',to:'/admin/sandbox-settings'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'MCP 服务',to:'/admin/tools'},{label:'搜索设置',to:'/admin/settings'},{label:'上传设置',to:'/admin/upload-settings'},{label:'Pi Packages',to:'/admin/pi-packages'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
           <pre class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
+        </div>
+        <div v-else-if="page === 'admin'" class="resource-list">
+          <form v-if="route.path === '/admin/members'" class="task-create" @submit.prevent="createAdminResource">
+            <h2>添加成员</h2><label>姓名<input v-model="memberName" required /></label><label>邮箱<input v-model="memberEmail" type="email" required /></label><label>初始密码<input v-model="memberPassword" type="password" minlength="6" required /></label><label>角色<select v-model="memberRole"><option value="member">成员</option><option value="admin">管理员</option></select></label><button class="send-button">创建成员</button>
+          </form>
+          <form v-else-if="route.path === '/admin/organization'" class="task-create" @submit.prevent="createAdminResource">
+            <h2>添加部门</h2><label>部门名称<input v-model="departmentName" maxlength="128" required /></label><button class="send-button">创建部门</button>
+          </form>
+          <form v-else-if="route.path === '/admin/roles'" class="task-create" @submit.prevent="createAdminResource">
+            <h2>创建角色</h2><label>角色名称<input v-model="roleName" required /></label><label>描述<textarea v-model="roleDescription" rows="2" /></label><button class="send-button">创建角色</button>
+          </form>
+          <form v-else-if="route.path === '/admin/tools'" class="task-create" @submit.prevent="createAdminResource">
+            <h2>添加 MCP 服务</h2><label>服务名称<input v-model="mcpName" pattern="[a-z0-9][a-z0-9-]{0,63}" required /></label><label>传输方式<select v-model="mcpTransport"><option value="http">HTTP</option><option value="stdio">STDIO</option></select></label><label v-if="mcpTransport === 'http'">服务 URL<input v-model="mcpUrl" type="url" placeholder="https://..." required /></label><label v-else>启动命令<input v-model="mcpCommand" required /></label><label>描述<input v-model="mcpDescription" maxlength="1024" /></label><button class="send-button">添加服务</button>
+          </form>
+          <article v-for="(item, index) in rows(data)" :key="String(item.id || item.name || index)" class="resource-card">
+            <strong>{{ recordTitle(item) }}</strong>
+            <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
+          </article>
+          <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
         <div v-else-if="page === 'tasks'" class="resource-list">
           <article v-for="(item, index) in rows(data)" :key="String(item.id || index)" class="resource-card">
