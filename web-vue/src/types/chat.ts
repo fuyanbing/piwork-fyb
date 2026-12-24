@@ -16,6 +16,7 @@ export type ChatSummary = {
   createdAt?: string;
   updatedAt?: string;
   visibility?: "private" | "public";
+  sharedWithMe?: boolean;
 };
 
 export type ModelInfo = {
