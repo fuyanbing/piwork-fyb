@@ -14,6 +14,7 @@ const chat = useChatStore();
 const draft = ref("");
 const selectedFiles = ref<File[]>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
+const actionNotice = ref("");
 const chatIdFromRoute = computed(() => typeof route.params.id === "string" ? route.params.id : "");
 
 function messageText(message: ChatMessage) {
@@ -86,6 +87,24 @@ async function newChat() {
 }
 async function openChat(id: string) {
   await router.push({ name: "chat", params: { id } });
+}
+async function shareChat() {
+  try {
+    const url = await chat.createShareLink();
+    await navigator.clipboard.writeText(url);
+    actionNotice.value = "分享链接已复制；重新生成会使旧链接失效。";
+  } catch (cause) {
+    chat.error = cause instanceof Error ? cause.message : "分享链接生成失败";
+  }
+}
+async function forkChat() {
+  try {
+    const token = typeof route.query.t === "string" ? route.query.t : undefined;
+    const id = await chat.forkCurrentChat(token);
+    if (id) await router.push({ name: "chat", params: { id } });
+  } catch (cause) {
+    chat.error = cause instanceof Error ? cause.message : "Fork 对话失败";
+  }
 }
 async function signOut() {
   await session.signOut();
@@ -160,7 +179,7 @@ watch(chatIdFromRoute, async (id, oldId) => {
           </article>
           <div v-if="chat.isBusy" class="stream-indicator">PiWork 正在处理…</div>
         </div>
-        <div class="composer-wrap">
+        <div class="composer-wrap">\n          <p v-if="actionNotice" class="notice-text" role="status">{{ actionNotice }}</p>
           <p v-if="chat.error" class="error" role="alert">{{ chat.error }}</p>
           <form class="composer" @submit.prevent="send">
             <textarea v-model="draft" rows="3" placeholder="给 PiWork 发送消息…" :disabled="chat.isReadonly || chat.isBusy" @keydown.enter.exact.prevent="send" />
