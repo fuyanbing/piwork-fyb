@@ -233,7 +233,37 @@ export const useChatStore = defineStore("chat", {
           assistant.parts.push({ type, data: chunk.data });
           return;
         }
-        if (type.startsWith("tool-") || type.startsWith("reasoning-") || type === "source-url" || type === "file") {
+        if (type.startsWith("tool-")) {
+          const toolCallId = String(chunk.toolCallId || "");
+          const toolName = String(chunk.toolName || "tool");
+          let toolPart = assistant.parts.find((part) =>
+            (part as Record<string, unknown>).toolCallId === toolCallId && toolCallId
+          ) as Record<string, unknown> | undefined;
+          if (!toolPart) {
+            toolPart = { type: "tool-" + toolName, toolCallId, toolName, state: "input-streaming" };
+            assistant.parts.push(toolPart as ChatMessage["parts"][number]);
+          }
+          if (type === "tool-input-start") {
+            Object.assign(toolPart, { type: "tool-" + toolName, toolName, state: "input-streaming" });
+          } else if (type === "tool-input-delta") {
+            toolPart.inputText = String(toolPart.inputText || "") + String(chunk.inputTextDelta || "");
+          } else if (type === "tool-input-available") {
+            Object.assign(toolPart, { input: chunk.input, state: "input-available" });
+          } else if (type === "tool-approval-request") {
+            const approval = chunk.approval && typeof chunk.approval === "object"
+              ? chunk.approval as Record<string, unknown>
+              : { id: chunk.approvalId };
+            Object.assign(toolPart, { approval, state: "approval-requested" });
+          } else if (type === "tool-output-available") {
+            Object.assign(toolPart, { output: chunk.output, state: "output-available" });
+          } else if (type === "tool-output-error") {
+            Object.assign(toolPart, { errorText: chunk.errorText, state: "output-error" });
+          } else if (type === "tool-output-denied") {
+            Object.assign(toolPart, { state: "output-denied" });
+          }
+          return;
+        }
+        if (type.startsWith("reasoning-") || type === "source-url" || type === "file") {
           assistant.parts.push({ ...chunk, type });
         }
       };
@@ -254,6 +284,53 @@ export const useChatStore = defineStore("chat", {
         if (buffer.trim()) handleFrame(buffer);
       } finally {
         reader.releaseLock();
+      }
+    },
+
+    async respondToolApproval(toolCallId: string, approved: boolean) {
+      const assistant = [...this.messages].reverse().find((item) => item.role === "assistant");
+      const part = assistant?.parts.find((item) =>
+        (item as Record<string, unknown>).toolCallId === toolCallId
+      ) as Record<string, unknown> | undefined;
+      const approval = part?.approval as Record<string, unknown> | undefined;
+      if (!assistant || !part || !approval?.id || this.isBusy) return;
+      Object.assign(part, {
+        state: approved ? "approval-responded" : "output-denied",
+        approval: { ...approval, approved, ...(approved ? {} : { reason: "用户拒绝了此操作" }) },
+      });
+      this.status = "submitted";
+      this.error = "";
+      const controller = new AbortController();
+      this.abortController = controller;
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          credentials: "include",
+          signal: controller.signal,
+          headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: this.chatId,
+            messages: this.messages,
+            selectedChatModel: this.selectedModelId,
+            selectedVisibilityType: this.visibility,
+          }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || "工具审批提交失败");
+        }
+        if (!response.body) throw new Error("服务器没有返回消息流");
+        this.status = "streaming";
+        await this.consumeStream(response.body, assistant);
+        await this.loadHistory();
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          this.status = "error";
+          this.error = cause instanceof Error ? cause.message : "工具审批提交失败";
+        }
+      } finally {
+        if (this.abortController === controller) this.abortController = null;
+        if (this.status !== "error") this.status = "ready";
       }
     },
 
