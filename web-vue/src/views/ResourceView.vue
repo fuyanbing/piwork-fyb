@@ -52,6 +52,7 @@ const title = computed(() => {
   if (page.value === "admin") {
     const labels: Record<string, string> = {
       "/admin": "管理控制台",
+      "/admin/data": "数据管理",
       "/admin/models": "模型与供应商",
       "/admin/organization": "组织架构",
       "/admin/roles": "角色权限",
@@ -503,7 +504,7 @@ watch(() => route.fullPath, load);
           <p v-if="!rows((data as ResourceRecord)?.skills).length" class="muted">当前没有已启用的 Skills。</p>
         </div>
         <div v-else-if="page === 'admin' && route.path === '/admin'" class="admin-links">
-          <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'成员管理',to:'/admin/members'},{label:'组织架构',to:'/admin/organization'},{label:'角色权限',to:'/admin/roles'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'沙箱设置',to:'/admin/sandbox-settings'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'MCP 服务',to:'/admin/tools'},{label:'搜索设置',to:'/admin/settings'},{label:'上传设置',to:'/admin/upload-settings'},{label:'Pi Packages',to:'/admin/pi-packages'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
+          <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'数据管理',to:'/admin/data'},{label:'成员管理',to:'/admin/members'},{label:'组织架构',to:'/admin/organization'},{label:'角色权限',to:'/admin/roles'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'沙箱设置',to:'/admin/sandbox-settings'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'MCP 服务',to:'/admin/tools'},{label:'搜索设置',to:'/admin/settings'},{label:'上传设置',to:'/admin/upload-settings'},{label:'Pi Packages',to:'/admin/pi-packages'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
           <pre class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
         <div v-else-if="page === 'admin'" class="resource-list">
