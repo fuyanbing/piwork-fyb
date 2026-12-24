@@ -22,6 +22,7 @@ const projectName = ref("");
 const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
+const folderId = computed(() => typeof route.query.folder === "string" ? route.query.folder : null);
 const page = computed<PageKey>(() => {
   if (route.path === "/projects") return "projects";
   if (route.path.startsWith("/projects/")) return "project";
@@ -115,7 +116,7 @@ async function createItem() {
     if (page.value === "projects") {
       await apiFetch("/api/projects", { method: "POST", body: JSON.stringify({ name: name.value.trim() }) });
     } else if (page.value === "documents") {
-      await apiFetch("/api/library", { method: "POST", body: JSON.stringify({ name: name.value.trim(), parentId: null }) });
+      await apiFetch("/api/library", { method: "POST", body: JSON.stringify({ name: name.value.trim(), parentId: folderId.value }) });
     }
     name.value = "";
     await load();
@@ -133,6 +134,7 @@ async function uploadLibraryFile() {
     const form = new FormData();
     form.append("file", uploadFile.value);
     form.append("library", "true");
+    if (folderId.value) form.append("parentId", folderId.value);
     const response = await fetch("/api/files/upload", { method: "POST", credentials: "include", body: form });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "文件上传失败");
@@ -219,6 +221,31 @@ async function createProjectChat() {
   });
   await router.push({ name: "project-chat", params: { projectId: projectId.value, id: result.chat.id } });
 }
+const libraryItems = computed(() => rows(data.value));
+const visibleLibraryItems = computed(() => libraryItems.value.filter((item) => (item.parentId ?? null) === folderId.value));
+const folderBreadcrumbs = computed(() => {
+  const byId = new Map(libraryItems.value.map((item) => [String(item.id), item]));
+  const trail: ResourceRecord[] = [];
+  let current = folderId.value ? byId.get(folderId.value) : undefined;
+  while (current) {
+    trail.unshift(current);
+    current = current.parentId ? byId.get(String(current.parentId)) : undefined;
+  }
+  return trail;
+});
+function openFolder(id: string | null) {
+  void router.push({ path: "/documents", query: id ? { folder: id } : {} });
+}
+async function renameLibraryItem(item: ResourceRecord) {
+  const nextName = window.prompt("输入新的名称", String(item.name || ""));
+  if (!nextName?.trim() || nextName.trim() === item.name) return;
+  try {
+    await apiFetch("/api/library/" + encodeURIComponent(String(item.id)), { method: "PATCH", body: JSON.stringify({ name: nextName.trim() }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "重命名失败";
+  }
+}
 function rows(value: unknown): ResourceRecord[] {
   if (Array.isArray(value)) return value.filter((item): item is ResourceRecord => Boolean(item) && typeof item === "object");
   if (!value || typeof value !== "object") return [];
@@ -291,6 +318,16 @@ watch(() => route.fullPath, load);
           </button>
           <p v-if="!rows((data as ResourceRecord)?.projects).length" class="muted">还没有项目，创建一个项目开始吧。</p>
         </div>
+        <div v-else-if="page === 'documents'" class="resource-list">
+          <nav class="breadcrumbs"><button @click="openFolder(null)">根目录</button><template v-for="folder in folderBreadcrumbs" :key="String(folder.id)"><span>/</span><button @click="openFolder(String(folder.id))">{{ recordTitle(folder) }}</button></template></nav>
+          <div v-for="item in visibleLibraryItems" :key="String(item.id)" class="library-row">
+            <button v-if="item.kind === 'folder'" class="library-name" @click="openFolder(String(item.id))"><span class="library-icon">📁</span>{{ recordTitle(item) }}</button>
+            <a v-else class="library-name" :href="'/api/library/' + encodeURIComponent(String(item.id))" target="_blank" rel="noopener noreferrer"><span class="library-icon">📄</span>{{ recordTitle(item) }}</a>
+            <span class="library-meta">{{ display(item.contentType) }} · {{ display(item.size) }}</span>
+            <button class="icon-button" @click="renameLibraryItem(item)">重命名</button>
+          </div>
+          <p v-if="!visibleLibraryItems.length" class="muted">此文件夹为空。</p>
+        </div>
         <div v-else-if="page === 'skills'" class="resource-list">
           <article v-for="item in rows((data as ResourceRecord)?.skills)" :key="String(item.name)" class="resource-card">
             <strong>{{ recordTitle(item) }}</strong><p class="muted">{{ display(item.description) }}</p>
@@ -316,7 +353,6 @@ watch(() => route.fullPath, load);
             <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
           </article>
           <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
-          <p v-if="page === 'documents' && !rows(data).length" class="muted">文档库目前为空。可以先创建文件夹。</p>
         </div>
       </section>
     </main>
