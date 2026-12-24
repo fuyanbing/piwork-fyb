@@ -24,7 +24,16 @@ function renderMarkdown(message: ChatMessage) {
   return DOMPurify.sanitize(marked.parse(raw, { async: false }) as string);
 }
 function extraParts(message: ChatMessage) {
-  return message.parts.filter((part) => part.type !== "text" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
+  return message.parts.filter((part) => part.type !== "text" && part.type !== "file" && part.type !== "data-runtime-cursor" && part.type !== "data-reasoning-timing");
+}
+function fileParts(message: ChatMessage) {
+  return message.parts.filter((part) => part.type === "file") as Array<{ type: "file"; filename?: string; url: string; mediaType: string }>;
+}
+function onFilesSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  selectedFiles.value = [...selectedFiles.value, ...files].slice(0, 5);
+  input.value = "";
 }
 function extraLabel(part: Record<string, unknown>) {
   const data = (part.data && typeof part.data === "object" ? part.data : part) as Record<string, unknown>;
@@ -54,10 +63,6 @@ async function send() {
   }
   draft.value = "";
   selectedFiles.value = [];
-  if (!chat.chatId) {
-    chat.newChat();
-    await router.replace({ name: "chat", params: { id: chat.chatId } });
-  }
   await chat.send(text, uploaded);
 }
 async function newChat() {
@@ -121,6 +126,7 @@ watch(chatIdFromRoute, async (id, oldId) => {
           <article v-for="(message, index) in chat.messages" :key="message.id || message.role + index" class="message" :class="message.role">
             <div class="message-role">{{ message.role === "user" ? "你" : "PiWork" }}</div>
             <div v-if="message.parts.some((part) => part.type === 'text')" class="message-content" v-html="renderMarkdown(message)"></div>
+            <div v-for="(file, fileIndex) in fileParts(message)" :key="fileIndex" class="attachment-chip"><a :href="file.url" target="_blank" rel="noopener noreferrer">{{ file.filename || "附件" }}</a></div>
             <details v-for="(part, partIndex) in extraParts(message)" :key="partIndex" class="runtime-part">
               <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
               <pre>{{ JSON.stringify(part, null, 2) }}</pre>
@@ -135,7 +141,7 @@ watch(chatIdFromRoute, async (id, oldId) => {
             <div v-if="selectedFiles.length" class="selected-files"><span v-for="(file, index) in selectedFiles" :key="file.name + index">{{ file.name }} <button type="button" @click="selectedFiles.splice(index, 1)">×</button></span></div>
             <div class="composer-footer">
               <span class="muted">{{ chat.isReadonly ? "此对话为只读" : "Enter 发送 · Shift + Enter 换行" }}</span>
-              <input ref="fileInput" class="file-input" type="file" multiple accept=".csv,.docx,.drawio,.epub,.gif,.htm,.html,.jpeg,.jpg,.json,.md,.odp,.ods,.odt,.pdf,.png,.pptx,.rtf,.svg,.txt,.webp,.xlsx,.xml,.yaml,.yml" @change="selectedFiles = [...selectedFiles, ...Array.from(($event.target as HTMLInputElement).files || [])].slice(0, 5); if (fileInput) fileInput.value = ''" />
+              <input ref="fileInput" class="file-input" type="file" multiple accept=".csv,.docx,.drawio,.epub,.gif,.htm,.html,.jpeg,.jpg,.json,.md,.odp,.ods,.odt,.pdf,.png,.pptx,.rtf,.svg,.txt,.webp,.xlsx,.xml,.yaml,.yml" @change="onFilesSelected" />
               <button class="attach-button" type="button" :disabled="chat.isBusy || selectedFiles.length >= 5" @click="fileInput?.click()">附件</button>
               <button v-if="chat.isBusy" class="send-button stop" type="button" @click="chat.stop">停止</button>
               <button v-else class="send-button" type="submit" :disabled="!draft.trim() && !selectedFiles.length">发送</button>
