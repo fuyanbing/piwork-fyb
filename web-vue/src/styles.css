@@ -77,3 +77,12 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .task-actions { display: flex; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #293447; }
 .task-actions .icon-button { padding: 5px 8px; border-radius: 6px; background: #202b3e; }
 .task-actions .danger { color: #fca5a5; }
+
+.file-input { display: none; }
+.attach-button { padding: 7px 10px; border: 1px solid #354155; border-radius: 8px; color: #aebbd0; background: #182235; font-size: 12px; }
+.attach-button:disabled { opacity: .4; cursor: not-allowed; }
+.selected-files { display: flex; flex-wrap: wrap; gap: 7px; padding: 8px 0; }
+.selected-files span,.attachment-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid #344157; border-radius: 8px; color: #b8c5d8; background: #182235; font-size: 12px; }
+.selected-files button { border: 0; color: #fca5a5; background: transparent; }
+.attachment-chip a { color: #a5b4fc; text-decoration: none; }
+.attachment-chip a:hover { text-decoration: underline; }
