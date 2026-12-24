@@ -1,0 +1,239 @@
+import { defineStore } from "pinia";
+import { apiFetch, createId } from "../api/client";
+import type {
+  ChatMessage,
+  ChatSummary,
+  MessageResponse,
+  ModelCatalog,
+  ModelInfo,
+} from "../types/chat";
+
+type ChatStatus = "ready" | "submitted" | "streaming" | "error";
+
+function messageText(message: ChatMessage): string {
+  return message.parts
+    .filter((part): part is { type: "text"; text: string } => part.type === "text")
+    .map((part) => part.text)
+    .join("");
+}
+
+export const useChatStore = defineStore("chat", {
+  state: () => ({
+    chats: [] as ChatSummary[],
+    messages: [] as ChatMessage[],
+    models: [] as ModelInfo[],
+    selectedModelId: "",
+    defaultModelId: "",
+    chatId: "",
+    visibility: "private" as "private" | "public",
+    isReadonly: false,
+    status: "ready" as ChatStatus,
+    loadingHistory: false,
+    loadingMessages: false,
+    error: "",
+    abortController: null as AbortController | null,
+  }),
+  getters: {
+    isBusy: (state) => state.status === "submitted" || state.status === "streaming",
+    selectedModel: (state) => state.models.find((model) => model.id === state.selectedModelId),
+  },
+  actions: {
+    async initialize() {
+      await Promise.all([this.loadModels(), this.loadHistory()]);
+    },
+
+    async loadModels() {
+      const catalog = await apiFetch<ModelCatalog>("/api/models");
+      this.models = catalog.models ?? [];
+      this.defaultModelId = catalog.defaultModelId || this.models[0]?.id || "";
+      if (!this.selectedModelId || !this.models.some((m) => m.id === this.selectedModelId)) {
+        this.selectedModelId = this.defaultModelId;
+      }
+    },
+
+    async loadHistory() {
+      this.loadingHistory = true;
+      try {
+        this.chats = await apiFetch<ChatSummary[]>("/api/history?limit=50");
+      } finally {
+        this.loadingHistory = false;
+      }
+    },
+
+    async openChat(id: string) {
+      this.abortController?.abort();
+      this.chatId = id;
+      this.messages = [];
+      this.status = "ready";
+      this.error = "";
+      this.loadingMessages = true;
+      try {
+        const data = await apiFetch<MessageResponse>(`/api/messages?chatId=${encodeURIComponent(id)}`);
+        this.messages = data.messages || [];
+        this.visibility = data.visibility || "private";
+        this.isReadonly = Boolean(data.isReadonly);
+      } finally {
+        this.loadingMessages = false;
+      }
+    },
+
+    newChat() {
+      this.abortController?.abort();
+      this.chatId = createId();
+      this.messages = [];
+      this.visibility = "private";
+      this.isReadonly = false;
+      this.status = "ready";
+      this.error = "";
+    },
+
+    async send(text: string) {
+      const content = text.trim();
+      if (!content || this.isBusy || this.isReadonly) return;
+      if (!this.selectedModelId) {
+        this.error = "当前账号没有可用模型，请先配置模型。";
+        return;
+      }
+
+      const id = this.chatId || createId();
+      this.chatId = id;
+      const userMessage: ChatMessage = {
+        id: createId(),
+        role: "user",
+        parts: [{ type: "text", text: content }],
+      };
+      this.messages.push(userMessage);
+      const assistantMessage: ChatMessage = {
+        id: "",
+        role: "assistant",
+        parts: [{ type: "text", text: "" }],
+      };
+      this.messages.push(assistantMessage);
+      this.status = "submitted";
+      this.error = "";
+
+      const controller = new AbortController();
+      this.abortController = controller;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          credentials: "include",
+          signal: controller.signal,
+          headers: {
+            Accept: "text/event-stream",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id,
+            message: userMessage,
+            selectedChatModel: this.selectedModelId,
+            selectedVisibilityType: this.visibility,
+          }),
+        });
+
+        if (!response.ok) {
+          let message = `发送失败（HTTP ${response.status}）`;
+          try {
+            const body = await response.json();
+            message = body.error || body.message || message;
+          } catch { /* non-JSON error response */ }
+          throw new Error(message);
+        }
+        if (!response.body) throw new Error("服务器没有返回消息流");
+
+        this.status = "streaming";
+        await this.consumeStream(response.body, assistantMessage);
+        if (!messageText(assistantMessage).trim()) {
+          this.messages = this.messages.filter((item) => item !== assistantMessage);
+        }
+        await this.loadHistory();
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          this.status = "error";
+          this.error = cause instanceof Error ? cause.message : "消息发送失败";
+        }
+      } finally {
+        if (this.abortController === controller) this.abortController = null;
+        if (this.status !== "error") this.status = "ready";
+      }
+    },
+
+    async consumeStream(body: ReadableStream<Uint8Array>, assistant: ChatMessage) {
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      const handleFrame = (frame: string) => {
+        const dataLines = frame.split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim());
+        if (!dataLines.length) return;
+        const raw = dataLines.join("\n");
+        if (!raw || raw === "[DONE]") return;
+
+        let chunk: Record<string, unknown>;
+        try { chunk = JSON.parse(raw) as Record<string, unknown>; }
+        catch { return; }
+
+        const type = String(chunk.type || "");
+        if (type === "start" && typeof chunk.messageId === "string") {
+          assistant.id = chunk.messageId;
+          return;
+        }
+        if (type === "text-start") {
+          if (!assistant.parts.some((part) => part.type === "text")) {
+            assistant.parts.push({ type: "text", text: "" });
+          }
+          return;
+        }
+        if (type === "text-delta" && typeof chunk.delta === "string") {
+          const part = [...assistant.parts].reverse().find((item) => item.type === "text") as
+            | { type: "text"; text: string } | undefined;
+          if (part) part.text += chunk.delta;
+          else assistant.parts.push({ type: "text", text: chunk.delta });
+          return;
+        }
+        if (type === "text" && typeof chunk.delta === "string") {
+          const part = [...assistant.parts].reverse().find((item) => item.type === "text") as
+            | { type: "text"; text: string } | undefined;
+          if (part) part.text += chunk.delta;
+          else assistant.parts.push({ type: "text", text: chunk.delta });
+          return;
+        }
+        if (type.startsWith("data-") && chunk.data !== undefined) {
+          assistant.parts.push({ type, data: chunk.data });
+        }
+      };
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            handleFrame(buffer.slice(0, boundary));
+            buffer = buffer.slice(boundary + 2);
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) handleFrame(buffer);
+      } finally {
+        reader.releaseLock();
+      }
+    },
+
+    async stop() {
+      if (!this.chatId) return;
+      this.abortController?.abort();
+      try {
+        await apiFetch(`/api/chat/${encodeURIComponent(this.chatId)}/stop`, { method: "POST" });
+      } catch (cause) {
+        this.error = cause instanceof Error ? cause.message : "停止请求失败";
+      }
+      this.status = "ready";
+    },
+  },
+});
