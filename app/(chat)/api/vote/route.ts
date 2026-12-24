@@ -78,5 +78,5 @@ export async function PATCH(request: Request) {
     type,
   });
 
-  return new Response("Message voted", { status: 200 });
+  return Response.json({ success: true }, { status: 200 });
 }
