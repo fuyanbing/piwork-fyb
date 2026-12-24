@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createUser, getUser } from "@/lib/db/queries";
-import { signIn } from "../../auth";
+import { signIn } from "../../../auth";
 
 const schema = z.object({
   email: z.email(),
