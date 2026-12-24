@@ -34,6 +34,7 @@ const mcpDescription = ref("");
 const sandboxCpu = ref(2);
 const sandboxMemory = ref(2048);
 const uploadMaxSize = ref(100);
+const actionNotice = ref("");
 const uploading = ref(false);
 const creating = ref(false);
 const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
@@ -295,6 +296,23 @@ async function deleteProjectSource(sourceId: string) {
     error.value = cause instanceof Error ? cause.message : "资料删除失败";
   }
 }
+async function shareProject() {
+  try {
+    const projectShareUrl = "/api/projects/share?projectId=" + encodeURIComponent(projectId.value);
+    const info = await apiFetch<{ isOwner: boolean; invite: unknown | null }>(projectShareUrl);
+    if (!info.isOwner) throw new Error("只有项目所有者可以分享项目");
+    const created = await apiFetch<{ token: string | null }>("/api/projects/share", {
+      method: "POST",
+      body: JSON.stringify({ projectId: projectId.value, ...(info.invite ? { regenerate: true } : {}) }),
+    });
+    if (!created.token) throw new Error("项目分享链接未能生成");
+    const url = window.location.origin + "/projects/" + encodeURIComponent(projectId.value) + "/join?t=" + encodeURIComponent(created.token);
+    await navigator.clipboard.writeText(url);
+    actionNotice.value = "项目分享链接已复制；重新生成会使旧链接失效。";
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "项目分享失败";
+  }
+}
 async function createProjectChat() {
   const result = await apiFetch<{ chat: { id: string } }>(`/api/projects/${encodeURIComponent(projectId.value)}/chats`, {
     method: "POST",
@@ -367,7 +385,7 @@ watch(() => route.fullPath, load);
       <header class="topbar"><span>{{ title }}</span><button class="icon-button" @click="router.push('/')">返回聊天</button></header>
       <section class="resource-content">
         <div class="resource-heading"><div><p class="eyebrow">PIWORK WORKSPACE</p><h1>{{ title }}</h1></div>
-          <button v-if="page === 'project'" class="send-button" @click="createProjectChat">在项目中发起对话</button>
+          <div v-if="page === 'project'" class="topbar-actions"><button class="attach-button" @click="shareProject">分享项目</button><button class="send-button" @click="createProjectChat">在项目中发起对话</button></div>
         </div>
         <form v-if="page === 'projects' || page === 'documents'" class="resource-create" @submit.prevent="createItem">
           <input v-model="name" :placeholder="page === 'projects' ? '输入项目名称' : '输入文件夹名称'" maxlength="128" />
@@ -382,6 +400,7 @@ watch(() => route.fullPath, load);
           <div class="task-schedule"><label>Cron 表达式<input v-model="taskCron" placeholder="0 9 * * *" required /></label><label>时区<input v-model="taskTimezone" placeholder="Asia/Shanghai" required /></label></div>
           <button class="send-button" :disabled="!taskPrompt.trim() || creating">{{ creating ? "创建中…" : "创建定时任务" }}</button>
         </form>
+        <p v-if="actionNotice" class="notice-text" role="status">{{ actionNotice }}</p>
         <p v-if="loading" class="muted">正在加载…</p>
         <p v-else-if="error" class="error" role="alert">{{ error }}</p>
         <div v-else-if="page === 'project' && data" class="resource-list">
