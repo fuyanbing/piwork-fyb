@@ -12,6 +12,8 @@ const route = useRoute();
 const session = useSessionStore();
 const chat = useChatStore();
 const draft = ref("");
+const selectedFiles = ref<File[]>([]);
+const fileInput = ref<HTMLInputElement | null>(null);
 const chatIdFromRoute = computed(() => typeof route.params.id === "string" ? route.params.id : "");
 
 function renderMarkdown(message: ChatMessage) {
@@ -30,13 +32,33 @@ function extraLabel(part: Record<string, unknown>) {
 }
 async function send() {
   const text = draft.value;
-  if (!text.trim() || chat.isBusy) return;
-  draft.value = "";
+  if ((!text.trim() && selectedFiles.value.length === 0) || chat.isBusy) return;
   if (!chat.chatId) {
     chat.newChat();
     await router.replace({ name: "chat", params: { id: chat.chatId } });
   }
-  await chat.send(text);
+  const uploaded: Array<{ filename: string; mediaType: string; url: string }> = [];
+  try {
+    for (const file of selectedFiles.value) {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("chatId", chat.chatId);
+      const response = await fetch("/api/files/upload", { method: "POST", credentials: "include", body: form });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || ("上传失败：" + file.name));
+      uploaded.push({ filename: result.name || file.name, mediaType: result.contentType || file.type, url: result.url });
+    }
+  } catch (cause) {
+    chat.error = cause instanceof Error ? cause.message : "附件上传失败";
+    return;
+  }
+  draft.value = "";
+  selectedFiles.value = [];
+  if (!chat.chatId) {
+    chat.newChat();
+    await router.replace({ name: "chat", params: { id: chat.chatId } });
+  }
+  await chat.send(text, uploaded);
 }
 async function newChat() {
   chat.newChat();
@@ -110,10 +132,13 @@ watch(chatIdFromRoute, async (id, oldId) => {
           <p v-if="chat.error" class="error" role="alert">{{ chat.error }}</p>
           <form class="composer" @submit.prevent="send">
             <textarea v-model="draft" rows="3" placeholder="给 PiWork 发送消息…" :disabled="chat.isReadonly || chat.isBusy" @keydown.enter.exact.prevent="send" />
+            <div v-if="selectedFiles.length" class="selected-files"><span v-for="(file, index) in selectedFiles" :key="file.name + index">{{ file.name }} <button type="button" @click="selectedFiles.splice(index, 1)">×</button></span></div>
             <div class="composer-footer">
               <span class="muted">{{ chat.isReadonly ? "此对话为只读" : "Enter 发送 · Shift + Enter 换行" }}</span>
+              <input ref="fileInput" class="file-input" type="file" multiple accept=".csv,.docx,.drawio,.epub,.gif,.htm,.html,.jpeg,.jpg,.json,.md,.odp,.ods,.odt,.pdf,.png,.pptx,.rtf,.svg,.txt,.webp,.xlsx,.xml,.yaml,.yml" @change="selectedFiles = [...selectedFiles, ...Array.from(($event.target as HTMLInputElement).files || [])].slice(0, 5); if (fileInput) fileInput.value = ''" />
+              <button class="attach-button" type="button" :disabled="chat.isBusy || selectedFiles.length >= 5" @click="fileInput?.click()">附件</button>
               <button v-if="chat.isBusy" class="send-button stop" type="button" @click="chat.stop">停止</button>
-              <button v-else class="send-button" type="submit" :disabled="!draft.trim()">发送</button>
+              <button v-else class="send-button" type="submit" :disabled="!draft.trim() && !selectedFiles.length">发送</button>
             </div>
           </form>
         </div>
