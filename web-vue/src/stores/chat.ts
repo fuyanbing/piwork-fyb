@@ -183,6 +183,7 @@ export const useChatStore = defineStore("chat", {
           this.messages = this.messages.filter((item) => item !== assistantMessage);
         }
         await this.loadHistory();
+        this.shareInfo = await apiFetch<{ isOwner: boolean; invite: { expiresAt: string } | null }>("/api/chat/share?chatId=" + encodeURIComponent(id)).catch(() => null);
       } catch (cause) {
         if (!controller.signal.aborted) {
           this.status = "error";
