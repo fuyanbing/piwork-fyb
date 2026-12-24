@@ -47,6 +47,7 @@ async function submit() {
       <button class="primary-button" :disabled="submitting">
         {{ submitting ? "Signing in…" : "Sign in" }}
       </button>
+      <p class="muted">还没有账户？ <RouterLink to="/register">注册</RouterLink></p>
     </form>
   </main>
 </template>
