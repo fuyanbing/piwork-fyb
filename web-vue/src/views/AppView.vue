@@ -16,6 +16,18 @@ const selectedFiles = ref<File[]>([]);
 const fileInput = ref<HTMLInputElement | null>(null);
 const chatIdFromRoute = computed(() => typeof route.params.id === "string" ? route.params.id : "");
 
+function messageText(message: ChatMessage) {
+  return message.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("\n");
+}
+async function copyMessage(message: ChatMessage) {
+  const text = messageText(message);
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); } catch { chat.error = "复制失败，请检查浏览器剪贴板权限"; }
+}
+async function voteMessage(messageId: string, type: "up" | "down") {
+  try { await chat.voteMessage(messageId, type); }
+  catch (cause) { chat.error = cause instanceof Error ? cause.message : "评价提交失败"; }
+}
 function renderMarkdown(message: ChatMessage) {
   const raw = message.parts
     .filter((part) => part.type === "text")
@@ -135,6 +147,11 @@ watch(chatIdFromRoute, async (id, oldId) => {
               <summary>{{ extraLabel(part as Record<string, unknown>) }}</summary>
               <pre>{{ JSON.stringify(part, null, 2) }}</pre>
             </details>
+            <div v-if="message.role === 'assistant' && !chat.isBusy && !chat.isReadonly && message.id" class="message-actions">
+              <button type="button" @click="copyMessage(message)">复制</button>
+              <button type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === true" @click="voteMessage(message.id, 'up')">👍</button>
+              <button type="button" :aria-pressed="chat.votes.find((vote) => vote.messageId === message.id)?.isUpvoted === false && chat.votes.some((vote) => vote.messageId === message.id)" @click="voteMessage(message.id, 'down')">👎</button>
+            </div>
             <div v-for="approval in approvalParts(message)" :key="approval.toolCallId" class="approval-card">
               <strong>工具需要授权：{{ approval.toolName || approval.type }}</strong>
               <p>Agent 请求执行此工具。确认前不会继续执行。</p>
