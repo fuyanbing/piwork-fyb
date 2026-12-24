@@ -115,7 +115,8 @@ async function newChat() {
 async function searchHistory() {
   if (!historyQuery.value.trim()) { searchResults.value = []; return; }
   searchingHistory.value = true;
-  try { searchResults.value = await fetch("/api/history/search?q=" + encodeURIComponent(historyQuery.value.trim()), { credentials: "include" }).then(async (response) => { if (!response.ok) throw new Error("搜索失败"); return response.json(); }); }
+  try { const result = await fetch("/api/history/search?q=" + encodeURIComponent(historyQuery.value.trim()), { credentials: "include" }).then(async (response) => { if (!response.ok) throw new Error("搜索失败"); return response.json(); });
+    searchResults.value = result.chats || []; }
   catch (cause) { chat.error = cause instanceof Error ? cause.message : "搜索失败"; }
   finally { searchingHistory.value = false; }
 }
