@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { apiFetch, createId } from "../api/client";
+import { useSessionStore } from "../stores/session";
+
+type ResourceRecord = Record<string, unknown>;
+const route = useRoute();
+const router = useRouter();
+const session = useSessionStore();
+const loading = ref(false);
+const error = ref("");
+const data = ref<unknown>(null);
+const name = ref("");
+const creating = ref(false);
+const projectId = computed(() => typeof route.params.projectId === "string" ? route.params.projectId : "");
+const page = computed(() => {
+  if (route.path === "/projects") return "projects";
+  if (route.path.startsWith("/projects/")) return "project";
+  if (route.path.startsWith("/documents")) return "documents";
+  if (route.path.startsWith("/skills")) return "skills";
+  if (route.path.startsWith("/scheduled-tasks")) return "tasks";
+  if (route.path.startsWith("/admin")) return "admin";
+  return "unknown";
+});
+const title = computed(() => ({
+  projects: "项目空间",
+  project: "项目详情",
+  documents: "文档库",
+  skills: "Skills",
+  tasks: "定时任务",
+  admin: "管理控制台",
+  unknown: "工作区",
+}[page.value]));
+const endpoint = computed(() => ({
+  projects: "/api/projects",
+  project: `/api/projects/${encodeURIComponent(projectId.value)}`,
+  documents: "/api/library",
+  skills: "/api/skills",
+  tasks: "/api/scheduled-tasks",
+  admin: "/api/admin/overview",
+  unknown: "",
+}[page.value]));
+
+async function load() {
+  if (!endpoint.value) return;
+  loading.value = true;
+  error.value = "";
+  try {
+    if (page.value === "project") {
+      const [project, chats] = await Promise.all([
+        apiFetch<{ project: ResourceRecord }>(endpoint.value),
+        apiFetch<{ chats: ResourceRecord[] }>(`${endpoint.value}/chats`),
+      ]);
+      data.value = { project: project.project, chats: chats.chats };
+    } else {
+      data.value = await apiFetch(endpoint.value);
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "加载失败";
+  } finally {
+    loading.value = false;
+  }
+}
+async function createItem() {
+  if (!name.value.trim() || creating.value) return;
+  creating.value = true;
+  error.value = "";
+  try {
+    if (page.value === "projects") {
+      await apiFetch("/api/projects", { method: "POST", body: JSON.stringify({ name: name.value.trim() }) });
+    } else if (page.value === "documents") {
+      await apiFetch("/api/library", { method: "POST", body: JSON.stringify({ name: name.value.trim(), parentId: null }) });
+    }
+    name.value = "";
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "创建失败";
+  } finally {
+    creating.value = false;
+  }
+}
+async function createProjectChat() {
+  const result = await apiFetch<{ chat: { id: string } }>(`/api/projects/${encodeURIComponent(projectId.value)}/chats`, {
+    method: "POST",
+    body: JSON.stringify({ id: createId(), title: "New chat" }),
+  });
+  await router.push({ name: "project-chat", params: { projectId: projectId.value, id: result.chat.id } });
+}
+function rows(value: unknown): ResourceRecord[] {
+  if (Array.isArray(value)) return value.filter((item): item is ResourceRecord => Boolean(item) && typeof item === "object");
+  if (!value || typeof value !== "object") return [];
+  const obj = value as Record<string, unknown>;
+  for (const candidate of Object.values(obj)) {
+    if (Array.isArray(candidate)) return candidate.filter((item): item is ResourceRecord => Boolean(item) && typeof item === "object");
+  }
+  return [];
+}
+function display(value: unknown) {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+function recordTitle(item: ResourceRecord) {
+  return String(item.name || item.title || item.displayName || item.id || "项目");
+}
+onMounted(load);
+watch(() => route.fullPath, load);
+</script>
+
+<template>
+  <div class="resource-shell">
+    <aside class="sidebar">
+      <RouterLink class="brand" to="/"><span class="brand-mark small">π</span> PiWork</RouterLink>
+      <nav class="nav-list">
+        <RouterLink class="nav-item" to="/">聊天</RouterLink>
+        <RouterLink class="nav-item" to="/projects">项目</RouterLink>
+        <RouterLink class="nav-item" to="/documents">文档库</RouterLink>
+        <RouterLink class="nav-item" to="/skills">Skills</RouterLink>
+        <RouterLink class="nav-item" to="/scheduled-tasks">定时任务</RouterLink>
+        <RouterLink class="nav-item" to="/admin">管理后台</RouterLink>
+      </nav>
+      <div class="sidebar-footer"><span class="avatar">{{ (session.user?.name || session.user?.email || "U").slice(0,1).toUpperCase() }}</span><span class="user-label">{{ session.user?.name || session.user?.email }}</span></div>
+    </aside>
+    <main class="resource-main">
+      <header class="topbar"><span>{{ title }}</span><button class="icon-button" @click="router.push('/')">返回聊天</button></header>
+      <section class="resource-content">
+        <div class="resource-heading"><div><p class="eyebrow">PIWORK WORKSPACE</p><h1>{{ title }}</h1></div>
+          <button v-if="page === 'project'" class="send-button" @click="createProjectChat">在项目中发起对话</button>
+        </div>
+        <form v-if="page === 'projects' || page === 'documents'" class="resource-create" @submit.prevent="createItem">
+          <input v-model="name" :placeholder="page === 'projects' ? '输入项目名称' : '输入文件夹名称'" maxlength="128" />
+          <button class="send-button" :disabled="!name.trim() || creating">{{ creating ? "创建中…" : "创建" }}</button>
+        </form>
+        <p v-if="loading" class="muted">正在加载…</p>
+        <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+        <div v-else-if="page === 'project' && data" class="resource-list">
+          <h2>{{ recordTitle((data as ResourceRecord).project as ResourceRecord) }}</h2>
+          <p class="muted">项目聊天</p>
+          <button v-for="item in rows((data as ResourceRecord).chats)" :key="String(item.id)" class="resource-row" @click="router.push({ name: 'project-chat', params: { projectId, id: String(item.id) } })">
+            <strong>{{ recordTitle(item) }}</strong><span>{{ display(item.updatedAt || item.createdAt) }}</span>
+          </button>
+        </div>
+        <div v-else-if="page === 'projects'" class="resource-list">
+          <button v-for="item in rows((data as ResourceRecord)?.projects)" :key="String(item.id)" class="resource-row" @click="router.push({ name: 'project', params: { projectId: String(item.id) } })">
+            <strong>{{ recordTitle(item) }}</strong><span>{{ display(item.updatedAt || item.createdAt) }}</span>
+          </button>
+          <p v-if="!rows((data as ResourceRecord)?.projects).length" class="muted">还没有项目，创建一个项目开始吧。</p>
+        </div>
+        <div v-else-if="page === 'skills'" class="resource-list">
+          <article v-for="item in rows((data as ResourceRecord)?.skills)" :key="String(item.name)" class="resource-card">
+            <strong>{{ recordTitle(item) }}</strong><p class="muted">{{ display(item.description) }}</p>
+            <small>{{ display(item.version || item.path || item.source) }}</small>
+          </article>
+          <p v-if="!rows((data as ResourceRecord)?.skills).length" class="muted">当前没有已启用的 Skills。</p>
+        </div>
+        <div v-else-if="page === 'admin'" class="admin-links">
+          <RouterLink v-for="item in [{label:'模型与供应商',to:'/admin/models'},{label:'组织与成员',to:'/admin/organization'},{label:'对话记录',to:'/admin/conversations'},{label:'沙箱管理',to:'/admin/sandboxes'},{label:'Skills 管理',to:'/admin/skills'},{label:'Token 统计',to:'/admin/token-statistics'},{label:'系统工具',to:'/admin/tools'}]" :key="item.to" class="resource-card" :to="item.to">{{ item.label }} →</RouterLink>
+          <pre class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
+        </div>
+        <div v-else class="resource-list">
+          <article v-for="(item, index) in rows(data)" :key="String(item.id || item.name || index)" class="resource-card">
+            <strong>{{ recordTitle(item) }}</strong>
+            <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
+          </article>
+          <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
+          <p v-if="page === 'tasks' && !rows(data).length" class="muted">暂时没有定时任务。任务创建、编辑和运行控制将在下一阶段补齐。</p>
+          <p v-if="page === 'documents' && !rows(data).length" class="muted">文档库目前为空。可以先创建文件夹。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</template>
