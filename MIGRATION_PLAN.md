@@ -41,4 +41,4 @@ The target is to replace the React/Next.js browser UI with a Vue 3 SPA while pre
 
 ## Validation
 
-The Vue build workflow is defined at `.github/workflows/vue-frontend.yml`. A successful build has not yet been confirmed in this migration session. Do not mark the migration complete or remove the original React frontend until CI and functional tests pass.
+The Vue build workflow is defined at `.github/workflows/vue-frontend.yml`. The latest checked commit `f63c26f` passed `vue-tsc --noEmit` and `vite build` in GitHub Actions. This validates compilation only; it does not replace authenticated browser/E2E checks. Do not mark the migration complete or remove the original React frontend until feature parity and functional tests pass.
