@@ -45,3 +45,7 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 8px; }
 .send-button { padding: 8px 16px; border: 0; border-radius: 8px; color: #fff; background: #635bdb; font-size: 13px; font-weight: 650; } .send-button:disabled { opacity: .4; cursor: not-allowed; } .send-button.stop { background: #9f4148; }
 @media(max-width:760px) { .app-shell { grid-template-columns: 1fr; } .sidebar { min-height: auto; height: auto; gap: 8px; padding: 10px; border-right: 0; border-bottom: 1px solid #202a3a; } .brand { padding-bottom: 0; } .history-list,.sidebar-section-title { display: none; } .nav-list { display: flex; overflow-x: auto; margin-top: 0; padding-top: 7px; } .nav-item { white-space: nowrap; } .sidebar-footer { display: none; } .workspace { height: calc(100vh - 150px); } .topbar { padding: 0 14px; } .messages { padding: 20px 14px 160px; } .composer-wrap { padding: 10px 12px 14px; } }
+
+.runtime-part { max-width: min(100%, 700px); margin: 8px 0; border: 1px solid #2d394d; border-radius: 9px; color: #aebbd0; background: #111827; font-size: 12px; }
+.runtime-part summary { padding: 9px 12px; cursor: pointer; }
+.runtime-part pre { overflow: auto; max-height: 280px; margin: 0; padding: 12px; border-top: 1px solid #2d394d; color: #cbd5e1; white-space: pre-wrap; overflow-wrap: anywhere; }
