@@ -17,9 +17,8 @@ async function submit() {
   error.value = "";
   try {
     await session.signIn(email.value, password.value);
-    const callbackUrl = typeof route.query.callbackUrl === "string"
-      ? route.query.callbackUrl
-      : "/";
+    const requested = typeof route.query.callbackUrl === "string" ? route.query.callbackUrl : "/";
+    const callbackUrl = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/";
     await router.replace(callbackUrl);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "Unable to sign in";
