@@ -97,6 +97,8 @@ export const useChatStore = defineStore("chat", {
       this.status = "streaming";
       try {
         await this.consumeStream(response.body, assistant);
+        const refreshed = await apiFetch<MessageResponse>("/api/messages?chatId=" + encodeURIComponent(id));
+        this.messages = refreshed.messages || [];
         await this.loadHistory();
         if (!messageText(assistant).trim() && assistant.parts.length === 0) {
           this.messages = this.messages.filter((item) => item !== assistant);
