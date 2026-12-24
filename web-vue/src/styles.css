@@ -69,3 +69,11 @@ h1 { margin: 0; font-size: clamp(25px,4vw,36px); letter-spacing: -.04em; }
 .admin-links a { color: #dbe4f0; text-decoration: none; }
 .resource-json { overflow: auto; max-height: 480px; margin-top: 20px; padding: 16px; border: 1px solid #293447; border-radius: 10px; color: #aebbd0; background: #111827; font-size: 12px; }
 @media(max-width:760px) { .resource-shell { grid-template-columns: 1fr; } .resource-shell .sidebar { min-height: auto; } .resource-content { width: calc(100% - 28px); margin: 28px auto; } .resource-heading { align-items: flex-start; flex-direction: column; } }
+
+.task-create { display: grid; gap: 12px; margin-bottom: 22px; padding: 16px; border: 1px solid #293447; border-radius: 11px; background: #111827; }
+.task-create label { display: grid; gap: 7px; color: #aebbd0; font-size: 12px; }
+.task-create textarea,.task-create input { width: 100%; padding: 10px 12px; border: 1px solid #354155; border-radius: 8px; outline: none; color: #e5e7eb; background: #0b1220; }
+.task-schedule { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.task-actions { display: flex; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #293447; }
+.task-actions .icon-button { padding: 5px 8px; border-radius: 6px; background: #202b3e; }
+.task-actions .danger { color: #fca5a5; }
