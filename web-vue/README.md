@@ -6,6 +6,10 @@ This is the Vue 3 SPA being migrated alongside the existing Next.js application.
 - Node.js 22+
 - pnpm 10+
 
+## Current migration coverage
+
+The current Vue app includes the login flow, chat text streaming, history/model selection, initial active-run reconnect, project basics, document-library upload/folders, skills listing, scheduled-task controls, and a first admin resource shell. It is not yet feature-equivalent to the React application. See the repository-root `MIGRATION_PLAN.md` for the parity checklist.
+
 ## Run locally
 
 Terminal 1 — start the existing Next.js API/backend from the repository root:
