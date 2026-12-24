@@ -97,6 +97,7 @@ export const useChatStore = defineStore("chat", {
       this.status = "streaming";
       try {
         await this.consumeStream(response.body, assistant);
+        await this.loadHistory();
         if (!messageText(assistant).trim() && assistant.parts.length === 0) {
           this.messages = this.messages.filter((item) => item !== assistant);
         }
@@ -214,6 +215,7 @@ export const useChatStore = defineStore("chat", {
         catch { return; }
 
         const type = String(chunk.type || "");
+        if (type === "start" && typeof chunk.messageId === "string") assistant.id = chunk.messageId;
         if (type === "error") throw new Error(String(chunk.errorText || "Agent 执行失败"));
         if (type === "start" && typeof chunk.messageId === "string") {
           assistant.id = chunk.messageId;
