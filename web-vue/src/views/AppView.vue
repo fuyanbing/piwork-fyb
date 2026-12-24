@@ -40,7 +40,7 @@ async function send() {
 }
 async function newChat() {
   chat.newChat();
-  await router.push({ name: "chat", params: { id: undefined } });
+  await router.push({ name: "chat", params: { id: chat.chatId } });
 }
 async function openChat(id: string) {
   await router.push({ name: "chat", params: { id } });
