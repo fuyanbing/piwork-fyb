@@ -93,7 +93,8 @@
     "test:uploads": "node --conditions=react-server --import tsx --test tests/unit/admin/upload-settings.test.ts tests/unit/ai/attachments.test.ts tests/unit/ai/project-source-files.test.ts tests/unit/chat/library-attachments.test.ts",
     "test:uploads:db": "node --conditions=react-server --import tsx --test --test-force-exit tests/unit/db/upload-settings-queries.test.ts",
     "test:uploads:http": "node --import tsx tests/e2e/project-documents-http.mts",
-    "test:search:chat:ui": "node --import tsx tests/e2e/web-search-ui.mts"
+    "test:search:chat:ui": "node --import tsx tests/e2e/web-search-ui.mts",
+    "build:all": "pnpm build:vue && pnpm build"
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.2",
