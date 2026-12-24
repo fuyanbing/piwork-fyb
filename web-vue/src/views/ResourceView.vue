@@ -200,6 +200,72 @@ async function sandboxAction(item: ResourceRecord, action: "destroy" | "renew") 
     error.value = cause instanceof Error ? cause.message : "沙箱操作失败";
   }
 }
+async function memberAction(item: ResourceRecord, action: "toggle" | "delete") {
+  const id = String(item.id || "");
+  if (!id) return;
+  if (action === "delete" && !window.confirm("确定删除成员账户吗？此操作不可撤销。")) return;
+  try {
+    if (action === "delete") {
+      await apiFetch("/api/admin/members", { method: "DELETE", body: JSON.stringify({ id }) });
+    } else {
+      await apiFetch("/api/admin/members", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id,
+          name: item.name,
+          role: item.role,
+          status: item.status === "enabled" ? "disabled" : "enabled",
+          title: item.title,
+          departmentId: item.departmentId,
+        }),
+      });
+    }
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "成员操作失败";
+  }
+}
+async function departmentAction(item: ResourceRecord, action: "rename" | "delete") {
+  const id = String(item.id || "");
+  if (!id) return;
+  if (action === "delete" && !window.confirm("确定删除这个部门吗？")) return;
+  const name = action === "rename" ? window.prompt("输入部门名称", String(item.name || "")) : null;
+  if (action === "rename" && !name?.trim()) return;
+  try {
+    if (action === "delete") await apiFetch("/api/admin/organization", { method: "DELETE", body: JSON.stringify({ id }) });
+    else await apiFetch("/api/admin/organization", { method: "PATCH", body: JSON.stringify({ id, name: name?.trim(), parentId: item.parentId ?? null, leaderId: item.leaderId ?? null }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "部门操作失败";
+  }
+}
+async function roleAction(item: ResourceRecord, action: "rename" | "delete") {
+  const id = String(item.id || "");
+  if (!id) return;
+  if (action === "delete" && !window.confirm("确定删除这个角色吗？")) return;
+  const name = action === "rename" ? window.prompt("输入角色名称", String(item.name || "")) : null;
+  if (action === "rename" && !name?.trim()) return;
+  try {
+    if (action === "delete") await apiFetch("/api/admin/roles", { method: "DELETE", body: JSON.stringify({ id }) });
+    else await apiFetch("/api/admin/roles", { method: "PATCH", body: JSON.stringify({ id, name: name?.trim(), description: item.description ?? "" }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "角色操作失败";
+  }
+}
+async function mcpAction(item: ResourceRecord, action: "toggle" | "delete") {
+  const id = String(item.id || "");
+  if (!id) return;
+  if (action === "delete" && !window.confirm("确定删除这个 MCP 服务吗？")) return;
+  try {
+    const url = "/api/admin/mcp-servers/" + encodeURIComponent(id);
+    if (action === "delete") await apiFetch(url, { method: "DELETE" });
+    else await apiFetch(url, { method: "PATCH", body: JSON.stringify({ enabled: !item.enabled }) });
+    await load();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : "MCP 服务操作失败";
+  }
+}
 async function createAdminResource() {
   if (creating.value) return;
   creating.value = true;
@@ -463,6 +529,10 @@ watch(() => route.fullPath, load);
             <strong>{{ recordTitle(item) }}</strong>
             <p v-for="(value, key) in item" :key="String(key)" class="resource-field"><span>{{ key }}</span>{{ display(value) }}</p>
             <div v-if="route.path === '/admin/sandboxes'" class="task-actions"><button class="icon-button" @click="sandboxAction(item, 'renew')">续期</button><button class="icon-button danger" @click="sandboxAction(item, 'destroy')">销毁</button></div>
+            <div v-if="route.path === '/admin/members'" class="task-actions"><button class="icon-button" @click="memberAction(item, 'toggle')">{{ item.status === 'enabled' ? '停用' : '启用' }}</button><button class="icon-button danger" @click="memberAction(item, 'delete')">删除成员</button></div>
+            <div v-if="route.path === '/admin/organization'" class="task-actions"><button class="icon-button" @click="departmentAction(item, 'rename')">重命名</button><button class="icon-button danger" @click="departmentAction(item, 'delete')">删除部门</button></div>
+            <div v-if="route.path === '/admin/roles' && item.type !== 'system'" class="task-actions"><button class="icon-button" @click="roleAction(item, 'rename')">重命名</button><button class="icon-button danger" @click="roleAction(item, 'delete')">删除角色</button></div>
+            <div v-if="route.path === '/admin/tools'" class="task-actions"><button class="icon-button" @click="mcpAction(item, 'toggle')">{{ item.enabled ? '停用' : '启用' }}</button><button class="icon-button danger" @click="mcpAction(item, 'delete')">删除服务</button></div>
           </article>
           <pre v-if="!rows(data).length && data" class="resource-json">{{ JSON.stringify(data, null, 2) }}</pre>
         </div>
