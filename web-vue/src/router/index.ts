@@ -6,6 +6,7 @@ const router = createRouter({
   routes: [
     { path: "/login", name: "login", component: () => import("../views/LoginView.vue"), meta: { public: true } },
     { path: "/register", name: "register", component: () => import("../views/RegisterView.vue"), meta: { public: true } },
+    { path: "/desktop-login", name: "desktop-login", component: () => import("../views/DesktopLoginView.vue") },
     { path: "/settings/:section?", name: "settings", component: () => import("../views/SettingsView.vue") },
     { path: "/chat/:id/join", name: "chat-join", component: () => import("../views/JoinChatView.vue") },
     { path: "/chat/:id?", name: "chat", component: () => import("../views/AppView.vue") },
