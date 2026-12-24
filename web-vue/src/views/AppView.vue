@@ -120,6 +120,20 @@ async function searchHistory() {
   catch (cause) { chat.error = cause instanceof Error ? cause.message : "搜索失败"; }
   finally { searchingHistory.value = false; }
 }
+async function renameChat(item: ChatSummary) {
+  const title = window.prompt("输入新的对话标题", item.title || "");
+  if (!title?.trim() || title.trim() === item.title) return;
+  try { await chat.renameChat(item.id, title.trim()); }
+  catch (cause) { chat.error = cause instanceof Error ? cause.message : "重命名失败"; }
+}
+async function deleteChat(item: ChatSummary) {
+  if (!window.confirm("确定删除这个对话吗？")) return;
+  const wasCurrent = chat.chatId === item.id;
+  try {
+    await chat.deleteChat(item.id);
+    if (wasCurrent) await router.replace({ name: "chat", params: { id: chat.chatId } });
+  } catch (cause) { chat.error = cause instanceof Error ? cause.message : "删除对话失败"; }
+}
 async function openChat(id: string) {
   await router.push({ name: "chat", params: { id } });
 }
@@ -187,7 +201,10 @@ watch(chatIdFromRoute, async (id, oldId) => {
       <div class="sidebar-section-title">最近对话</div>
       <form class="history-search" @submit.prevent="searchHistory"><input v-model="historyQuery" placeholder="搜索对话…" /><button type="submit" :disabled="searchingHistory">{{ searchingHistory ? "…" : "搜索" }}</button></form>
       <div class="history-list">
-        <button v-for="item in (historyQuery.trim() ? searchResults : chat.chats)" :key="item.id" class="history-item" :class="{ selected: item.id === chat.chatId }" type="button" @click="openChat(item.id)">{{ item.title || "新对话" }}</button>
+        <div v-for="item in (historyQuery.trim() ? searchResults : chat.chats)" :key="item.id" class="history-row">
+          <button class="history-item" :class="{ selected: item.id === chat.chatId }" type="button" @click="openChat(item.id)">{{ item.title || "新对话" }}</button>
+          <div v-if="!item.sharedWithMe" class="history-actions"><button type="button" aria-label="重命名" @click.stop="renameChat(item)">✎</button><button type="button" aria-label="删除" @click.stop="deleteChat(item)">×</button></div>
+        </div>
         <p v-if="!(historyQuery.trim() ? searchResults : chat.chats).length && !chat.loadingHistory" class="sidebar-empty">{{ historyQuery.trim() ? "没有匹配的对话" : "暂无历史对话" }}</p>
       </div>
       <nav class="nav-list" aria-label="工作区导航">
