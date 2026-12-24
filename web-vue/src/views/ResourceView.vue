@@ -50,6 +50,7 @@ const title = computed(() => {
       "/admin": "管理控制台",
       "/admin/models": "模型与供应商",
       "/admin/organization": "组织架构",
+      "/admin/roles": "角色权限",
       "/admin/members": "成员管理",
       "/admin/conversations": "对话记录",
       "/admin/sandboxes": "沙箱管理",
@@ -58,6 +59,8 @@ const title = computed(() => {
       "/admin/token-statistics": "Token 统计",
       "/admin/tools": "MCP 与工具",
       "/admin/settings": "搜索设置",
+      "/admin/upload-settings": "上传设置",
+      "/admin/pi-packages": "Pi Packages",
     };
     return labels[route.path.replace(/\/$/, "")] || "管理控制台";
   }
@@ -79,7 +82,7 @@ const adminEndpoint = computed(() => {
     "/admin/organization": "/api/admin/organization",
     "/admin/roles": "/api/admin/roles",
     "/admin/members": "/api/admin/members",
-    "/admin/conversations": "/api/admin/conversations",
+    "/admin/conversations": "/api/admin/conversations?days=7&model=all&page=1&pageSize=10&project=all&sort=desc&status=all",
     "/admin/sandboxes": "/api/admin/sandboxes",
     "/admin/sandbox-settings": "/api/admin/sandbox-settings",
     "/admin/skills": "/api/admin/skills",
@@ -320,6 +323,7 @@ watch(() => route.fullPath, load);
         <RouterLink class="nav-item" to="/documents">文档库</RouterLink>
         <RouterLink class="nav-item" to="/skills">Skills</RouterLink>
         <RouterLink class="nav-item" to="/scheduled-tasks">定时任务</RouterLink>
+        <RouterLink class="nav-item" to="/settings/profile">个人设置</RouterLink>
         <RouterLink class="nav-item" to="/admin">管理后台</RouterLink>
       </nav>
       <div class="sidebar-footer"><span class="avatar">{{ (session.user?.name || session.user?.email || "U").slice(0,1).toUpperCase() }}</span><span class="user-label">{{ session.user?.name || session.user?.email }}</span></div>
