@@ -9,6 +9,7 @@ const router = createRouter({
     { path: "/settings/:section?", name: "settings", component: () => import("../views/SettingsView.vue") },
     { path: "/chat/:id/join", name: "chat-join", component: () => import("../views/JoinChatView.vue") },
     { path: "/chat/:id?", name: "chat", component: () => import("../views/AppView.vue") },
+    { path: "/projects/:projectId/join", name: "project-join", component: () => import("../views/JoinProjectView.vue") },
     { path: "/projects/:projectId/chat/:id", name: "project-chat", component: () => import("../views/AppView.vue") },
     { path: "/projects/:projectId", name: "project", component: () => import("../views/ResourceView.vue") },
     { path: "/projects", name: "projects", component: () => import("../views/ResourceView.vue") },
