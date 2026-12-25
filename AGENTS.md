@@ -4,12 +4,14 @@
 
 piwork is built on [Pi Agent](https://github.com/earendil-works/pi). Before implementing any feature, fix, or refactor, first understand the official Pi usage for the capability involved — never implement from memory, assumptions, or third-party examples.
 
-1. Identify the Pi packages, modules, APIs, and extension points involved. All `@earendil-works/pi-*` packages are pinned to the same version (see `package.json` and the lockfile); the `docker/pi-runtime` image is rebuilt in sync.
+1. Identify the Pi packages, modules, APIs, and extension points involved. All `@earendil-works/pi-*` packages are pinned to the same version (see `server/package.json` and the lockfile); the `docker/pi-runtime` image is rebuilt in sync.
 2. Check the official docs (<https://pi.dev/docs/latest>) for the relevant guide and SDK reference. When docs are incomplete, ambiguous, or possibly version-mismatched, verify against the official repository source, type definitions, and tests.
 3. Prefer official Pi APIs (agent loop, state management, tool calls, event streams, extension mechanisms) over reimplementing them. Never guess Pi APIs — mark unverified behavior as uncertain and confirm it before proceeding.
 4. When sources conflict, prefer in this order: installed-version source and types → versioned official docs → official tests and examples → latest docs. Third-party material is supplementary only.
 
 ## Directory map
+
+The paths below are relative to `server/` for the Next.js application. The Vue client lives in `app/src/` at the workspace root. Its tests live under `app/tests/` and its translation catalogs under `app/src/i18n/messages/`. The shared pnpm lockfile lives at the workspace root.
 
 | Directory | Responsibility |
 | --- | --- |

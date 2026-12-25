@@ -1,0 +1,163 @@
+@reference "./theme.css";
+html {
+  --el-color-primary: #176bff;
+  --el-border-radius-base: 9px;
+}
+body {
+  font-size: 14px;
+  line-height: 1.45;
+}
+button:not(:disabled),
+summary,
+select {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+input,
+textarea,
+select {
+  min-width: 0;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #176bff;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.el-dialog {
+  --el-dialog-width: min(490px, 94vw);
+  --el-dialog-border-radius: 18px;
+  --el-dialog-padding-primary: 24px;
+  max-width: 94vw;
+  max-height: 88dvh;
+  overflow: auto;
+}
+.el-dialog .el-dialog__header {
+  padding-bottom: 20px;
+}
+.el-dialog__title {
+  font-weight: 600;
+}
+.el-dialog__body,
+.el-message-box {
+  overflow-wrap: anywhere;
+}
+.el-popper.el-popover {
+  --el-popover-border-radius: 14px;
+  --el-popover-padding: 6px;
+  max-width: 93vw;
+}
+.el-overlay,
+.el-popper {
+  font-family: "Geist Variable", system-ui, sans-serif;
+}
+:where(.openai-admin, .openai-chat) {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+}
+@layer components {
+  .icon {
+    @apply inline-grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground;
+  }
+  .icon svg,
+  .btn svg,
+  .item svg {
+    @apply size-[17px] shrink-0;
+  }
+  .btn,
+  .primary-button {
+    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-[10px] border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted;
+  }
+  .solid,
+  .primary-button {
+    @apply border-transparent bg-foreground text-background hover:bg-foreground/85;
+  }
+  .danger,
+  .error {
+    color: #e5484d;
+  }
+  .error {
+    @apply py-2 text-sm;
+  }
+  .muted {
+    @apply text-sm text-muted-foreground;
+  }
+  .item {
+    @apply flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted;
+  }
+  .item.active {
+    @apply bg-muted font-medium;
+  }
+  .field {
+    @apply w-full rounded-[10px] border border-input bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-link focus:ring-2 focus:ring-link/10;
+  }
+  .label {
+    @apply flex flex-col gap-1.5 text-[13px] font-medium;
+  }
+  .toolbar {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .page {
+    @apply mx-auto w-full max-w-[1120px] px-5 py-8 sm:px-9 lg:py-12;
+  }
+  .heading {
+    @apply text-[24px] font-semibold tracking-tight text-foreground;
+  }
+  .panel {
+    @apply min-w-0 overflow-hidden rounded-[14px] border bg-card;
+  }
+  .panel-title {
+    @apply flex min-h-12 items-center justify-between gap-2 border-b px-5 text-[16px] font-semibold;
+  }
+  .row {
+    @apply flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-0;
+  }
+  .badge {
+    @apply rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground;
+  }
+  .login-page {
+    @apply grid min-h-dvh place-items-center bg-muted p-4;
+  }
+  .login-card {
+    @apply flex w-full max-w-md flex-col gap-5 rounded-2xl border bg-card p-8;
+  }
+  .login-card h1 {
+    @apply text-xl font-semibold;
+  }
+  .data {
+    @apply w-full border-collapse text-left text-[13px];
+  }
+  .data :is(th, td) {
+    @apply border-b px-4 py-3;
+  }
+  .data th {
+    @apply whitespace-nowrap bg-muted/50 text-xs font-medium text-muted-foreground;
+  }
+  .data tr:last-child td {
+    @apply border-b-0;
+  }
+  .data tr:hover td {
+    @apply bg-muted/35;
+  }
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 18%, transparent) transparent;
+}
+svg.lucide {
+  flex-shrink: 0;
+}
+@media (max-width: 767px) {
+  input:not([type="checkbox"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

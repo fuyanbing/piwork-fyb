@@ -75,7 +75,7 @@
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org) >= 22
+- [Node.js](https://nodejs.org) >= 22.13
 - [pnpm](https://pnpm.io) 10.32.1 (`corepack enable`)
 - A [PostgreSQL](https://www.postgresql.org) database
 
@@ -90,11 +90,15 @@ pnpm install
 
 ## 🚀 Quick Start
 
-1. Configure environment variables (see [.env.example](.env.example)):
+Run commands from the repository root. `app/` contains the [Vue client](http://localhost:5173). `server/` contains the API and [reference UI](http://localhost:3000). Start them together with `pnpm dev` or individually with `pnpm dev:vue` and `pnpm dev:server`.
+
+**Upgrading an existing checkout** requires stopping both servers and running `pnpm migrate:local` once after installation. Review skipped destinations and continue from step 2. See [migration notes](MIGRATION_PLAN.md).
+
+1. Configure environment variables (see [.env.example](server/.env.example)):
 
    ```bash
-   cp .env.example .env.local
-   # set POSTGRES_URL, AUTH_SECRET, and at least one model API key
+   cp server/.env.example server/.env.local
+   # set POSTGRES_URL and a persistent random AUTH_SECRET
    ```
 
 2. Apply the database schema and start the dev server:
@@ -104,7 +108,7 @@ pnpm install
    pnpm dev
    ```
 
-3. Open <http://localhost:3000>, register an account, then configure a provider (API key) under **Admin → Models**.
+3. Open <http://localhost:5173>, register an account, then configure a provider (API key) under **Admin → Models**.
 4. Start chatting. The chat path never falls back to a static model — if the model catalog is empty, configure a provider first.
 
 <p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
@@ -132,7 +136,7 @@ By default everything runs in-process. To enable sandboxed execution:
 
 ```bash
 PIWORK_SANDBOX_PROVIDER=docker          # docker | opensandbox; unset = in-process
-PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # build from docker/pi-runtime/Dockerfile
+PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # build from server/docker/pi-runtime/Dockerfile
 PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js
 
 # OpenSandbox additionally requires:
@@ -146,13 +150,16 @@ PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dis
 
 Web search is managed in one place: **Tools → Pi packages → Web search**. DeepSeek, Tavily, Brave, Exa and Google (SearchApi) ship with piwork: choose **Configure search**, enter the API key, then enable the service or switch to it. No service is enabled by default. Credentials are encrypted in the database and stay on the host. Chat, sandbox sessions and scheduled tasks share this configuration. Search stays off until a service is enabled.
 
-To add another provider, choose **Upload search plugin** on the same tab and upload its Pi search plugin package; no piwork release is needed. See the [package example](plugins/pi-search-searchapi/package.json).
+To add another provider, choose **Upload search plugin** on the same tab and upload its Pi search plugin package; no piwork release is needed. See the [package example](server/plugins/pi-search-searchapi/package.json).
 
 
 ### Testing
 
 ```bash
-pnpm exec tsc --noEmit        # type check
+pnpm build:vue
+pnpm --dir app exec playwright install chromium
+pnpm test:vue
+pnpm type-check               # type check
 pnpm test:unit                # unit tests
 pnpm test:runtime             # runtime tests
 pnpm test:search              # web search: gateway, protocol and the package adapter

@@ -75,7 +75,7 @@
 
 ### 前提条件
 
-- [Node.js](https://nodejs.org) >= 22
+- [Node.js](https://nodejs.org) >= 22.13
 - [pnpm](https://pnpm.io) 10.32.1（`corepack enable`）
 - [PostgreSQL](https://www.postgresql.org) 数据库
 
@@ -90,11 +90,15 @@ pnpm install
 
 ## 🚀 快速开始
 
-1. 配置环境变量（参考 [.env.example](.env.example)）：
+在仓库根目录执行命令。`app/` 是 Vue 3 前端，`server/` 包含 API 和原版界面。使用 `pnpm dev` 同时启动 [Vue](http://localhost:5173) 和 [Next.js](http://localhost:3000)。单独启动可用 `pnpm dev:vue` 和 `pnpm dev:server`。
+
+**从旧目录升级**时先停掉两个服务，安装依赖后运行一次 `pnpm migrate:local`。它会复制配置并移动上传文件、技能和工作区，已有目标会跳过。检查跳过的目录，再从下面第 2 步开始。详见[迁移说明](MIGRATION_PLAN.md)。
+
+1. 配置环境变量（参考 [.env.example](server/.env.example)）：
 
    ```bash
-   cp .env.example .env.local
-   # 设置 POSTGRES_URL、AUTH_SECRET，以及至少一个模型 API key
+   cp server/.env.example server/.env.local
+   # 设置 POSTGRES_URL 和固定的随机密钥 AUTH_SECRET
    ```
 
 2. 初始化数据库并启动开发服务器：
@@ -104,7 +108,7 @@ pnpm install
    pnpm dev
    ```
 
-3. 打开 <http://localhost:3000>，注册账号，然后在 **管理 → 模型** 中配置供应商（API key）。
+3. 打开 <http://localhost:5173>，注册账号，然后在 **管理 → 模型** 中配置供应商（API key）。
 4. 开始对话。聊天链路不会在模型目录为空时回退到静态模型 —— 请先配置至少一个供应商。
 
 <p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
@@ -132,7 +136,7 @@ pnpm install
 
 ```bash
 PIWORK_SANDBOX_PROVIDER=docker          # docker | opensandbox；不设置 = 进程内
-PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # 由 docker/pi-runtime/Dockerfile 构建
+PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # 由 server/docker/pi-runtime/Dockerfile 构建
 PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js
 
 # OpenSandbox 另需：
@@ -146,13 +150,16 @@ PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dis
 
 联网搜索只在一个地方管理：**工具 → Pi 插件 → 联网搜索**。DeepSeek、Tavily、Brave、Exa 和 Google（SearchApi）随 piwork 内置，点「配置搜索」填写独立 API Key，再启用它或切换到它。默认不启用任何服务。凭据加密保存在数据库并留在宿主。聊天、沙箱会话与定时任务共用配置。未启用时搜索保持关闭。
 
-要新增其他供应商，在同一个页签里点「上传搜索插件」上传它的 Pi 搜索插件包即可，不需要发布 piwork。参见[搜索接入指南](docs/search-provider-plugins.md)。
+要新增其他供应商，在同一个页签里点「上传搜索插件」上传它的 Pi 搜索插件包即可，不需要发布 piwork。参见[搜索接入指南](server/docs/search-provider-plugins.md)。
 
 
 ### 测试
 
 ```bash
-pnpm exec tsc --noEmit        # 类型检查
+pnpm build:vue
+pnpm --dir app exec playwright install chromium
+pnpm test:vue
+pnpm type-check               # 类型检查
 pnpm test:unit                # 单元测试
 pnpm test:runtime             # runtime 测试
 pnpm test:search              # 联网搜索：网关、协议与包适配器

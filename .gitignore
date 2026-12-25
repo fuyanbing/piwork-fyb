@@ -23,16 +23,16 @@ __pycache__/
 # Design QA artifacts
 /design-qa-*.png
 /model-provider-*.png
-/public/design-qa-*
+/server/public/design-qa-*
 
 # Build output
-packages/model-provider-sdk/dist/
+/server/packages/model-provider-sdk/dist/
 .pi/test-sandboxes/
 /dist/
 
 # Legacy verification screenshot output (artifacts/ itself contains source)
-/artifacts/member-screens/
-/artifacts/role-screens/
+/server/artifacts/member-screens/
+/server/artifacts/role-screens/
 
 # Local editor/agent state
 .claude/
@@ -43,7 +43,8 @@ packages/model-provider-sdk/dist/
 .pi/
 
 # Generated architecture diagrams (large exports, regenerated locally)
-/docs/architecture/
+/server/docs/architecture/
 
 # Never commit database backups
 /piwork-db-backup-*.tar.gz
+/app/dist/

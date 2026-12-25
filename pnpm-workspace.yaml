@@ -1,0 +1,8 @@
+packages:
+  - app
+  - server
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - protobufjs
+  - '@tailwindcss/oxide'

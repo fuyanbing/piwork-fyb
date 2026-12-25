@@ -1,0 +1,13 @@
+# Also used by Biome when run from this package.
+.next/
+.next-*/
+node_modules/
+.piwork/
+.pi/
+.uploads/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+playwright-report/
+test-results/

@@ -41,7 +41,7 @@ jobs:
       - name: Restore Next.js build cache
         uses: actions/cache/restore@v4
         with:
-          path: .next/cache
+          path: server/.next/cache
           key: next-${{ runner.os }}-${{ github.sha }}
           restore-keys: next-${{ runner.os }}-
 
@@ -76,15 +76,15 @@ jobs:
       - name: Package deployment artifact
         run: |
           # Write outside the source directory to avoid archiving a changing file.
-          # docs/architecture is git-ignored; the exclude keeps a force-added copy out of the artifact.
+          # server/docs/architecture is git-ignored; the exclude keeps a force-added copy out of the artifact.
           tar -czf /tmp/piwork.tar.gz \
-            --exclude='./node_modules' \
+            --exclude='node_modules' \
             --exclude='./.git' \
-            --exclude='./.next/cache' \
-            --exclude='./.env.local' \
-            --exclude='./.env' \
-            --exclude='./.next/dev' \
-            --exclude='./docs/architecture' \
+            --exclude='./server/.next/cache' \
+            --exclude='*.env*.local' \
+            --exclude='.env' \
+            --exclude='./server/.next/dev' \
+            --exclude='./server/docs/architecture' \
             --exclude='._*' \
             .
           mv /tmp/piwork.tar.gz piwork.tar.gz
@@ -93,7 +93,7 @@ jobs:
       - name: Save Next.js build cache
         uses: actions/cache/save@v4
         with:
-          path: .next/cache
+          path: server/.next/cache
           key: next-${{ runner.os }}-${{ github.sha }}
 
       - name: Publish GitHub Release

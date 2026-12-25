@@ -2,30 +2,39 @@ name: Vue frontend
 
 on:
   push:
-    branches:
-      - feat/vue3-migration
-    paths:
-      - "web-vue/**"
-      - ".github/workflows/vue-frontend.yml"
+    branches: [feat/vue3-migration]
   pull_request:
-    paths:
-      - "web-vue/**"
-      - ".github/workflows/vue-frontend.yml"
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web-vue
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Install pnpm
-        run: npm install --global pnpm@10
-      - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
-      - name: Type check and build
-        run: pnpm build
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter piwork-vue...
+      - run: pnpm build:vue
+      - run: pnpm --dir app exec playwright install --with-deps chromium
+      - run: pnpm test:vue
+
+  plugin-install:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter piwork...
+      - working-directory: server
+        run: node --conditions=react-server --import tsx --test tests/unit/admin/model-plugin-build-concurrency.test.ts tests/unit/admin/workspace-migration.test.ts

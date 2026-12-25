@@ -1,0 +1,714 @@
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ElPopover, ElMessage } from "element-plus";
+import {
+  Plus,
+  Folder,
+  ChevronDown,
+  ArrowUp,
+  ArrowDown,
+  Square,
+  Share,
+  Check,
+  FileText,
+  Upload,
+  X,
+  Globe,
+  GitFork,
+  Search,
+  Blocks,
+} from "lucide-vue-next";
+import Message from "../components/Message.vue";
+import ShareDialog from "../components/ShareDialog.vue";
+import LibraryPicker from "../components/LibraryPicker.vue";
+import { useChatStore } from "../stores/chat";
+import { useSessionStore } from "../stores/session";
+import { useProjects } from "../stores/projects";
+import { useCollaboration } from "../composables/collaboration";
+import { apiFetch, createId } from "../api/client";
+import { request, report } from "../composables/actions";
+import type { ChatFile, ChatMessage, ChatSource } from "../types/chat";
+import type { LibraryFile, Upload as Uploaded } from "../types/library";
+import { t } from "../i18n";
+const chat = useChatStore(),
+  projects = useProjects(),
+  session = useSessionStore();
+const router = useRouter(),
+  route = useRoute();
+const { online, indicator, changed } = useCollaboration();
+const draft = ref(""),
+  editing = ref(""),
+  project = ref(""),
+  query = ref(""),
+  modelQuery = ref("");
+const fileInput = ref<HTMLInputElement>(),
+  textarea = ref<HTMLTextAreaElement>(),
+  scroll = ref<HTMLElement>();
+const sharing = ref(false),
+  picker = ref(false),
+  plus = ref(false),
+  models = ref(false),
+  folders = ref(false),
+  uploading = ref(false),
+  bottom = ref(true),
+  web = ref(false);
+const sources = ref<ChatSource[]>([]),
+  files = ref<ChatFile[]>([]);
+const skills = ref<{ name: string; description: string }[]>([]);
+const options = computed(() =>
+  draft.value.startsWith("/") && !draft.value.includes(" ")
+    ? skills.value
+        .filter((x) => x.name.includes(draft.value.slice(1)))
+        .slice(0, 6)
+    : [],
+);
+const activeProject = computed(() =>
+  projects.list.find((p) => p.id === (route.params.projectId || project.value)),
+);
+const empty = computed(() => !chat.messages.length && !chat.loadingMessages);
+const title = computed(
+  () =>
+    chat.chats.find((c) => c.id === chat.chatId)?.title ||
+    activeProject.value?.name,
+);
+watch(
+  () => chat.selectedModelId,
+  (id) => {
+    if (id) localStorage.setItem("chat-model", id);
+  },
+);
+const disabled = computed(
+  () => chat.isReadonly || chat.loadingMessages || uploading.value,
+);
+const choices = computed(() =>
+  chat.models.filter((m) =>
+    [m.name, m.id, m.provider]
+      .join(" ")
+      .toLowerCase()
+      .includes(modelQuery.value.toLowerCase()),
+  ),
+);
+const canAttach = computed(
+  () => !disabled.value && !chat.isBusy && files.value.length < 5,
+);
+const visibleSources = computed(() =>
+  sources.value.filter((s) =>
+    (s.title + s.url).toLowerCase().includes(query.value.toLowerCase()),
+  ),
+);
+function reset() {
+  files.value = [];
+  editing.value = "";
+  project.value = "";
+  sharing.value = false;
+  picker.value = false;
+  sources.value = [];
+  query.value = "";
+  bottom.value = true;
+  draft.value =
+    sessionStorage.getItem("draft:" + session.user?.id + ":" + chat.chatId) ||
+    "";
+}
+watch(() => chat.chatId, reset, { flush: "sync" });
+watch(sharing, async (open, previous) => {
+  const id = chat.chatId;
+  if (open || !previous || !chat.isOwner) return;
+  const data = await apiFetch<{
+    participants?: import("../types/chat").Participant[];
+  }>("/api/messages?chatId=" + encodeURIComponent(id));
+  if (chat.chatId === id) chat.participants = data.participants || [];
+});
+watch(
+  () => route.params.id,
+  (id) => {
+    if (typeof id === "string") {
+      if (id !== chat.chatId || !chat.messages.length) void chat.openChat(id);
+    } else {
+      chat.newChat();
+      if (typeof route.query.prompt === "string")
+        draft.value = route.query.prompt;
+    }
+  },
+  { immediate: true },
+);
+watch(draft, (text) => {
+  const key = "draft:" + session.user?.id + ":" + chat.chatId;
+  if (text) sessionStorage.setItem(key, text);
+  else sessionStorage.removeItem(key);
+  nextTick(() => {
+    const el = textarea.value;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    }
+  });
+});
+function down() {
+  if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight;
+}
+function scrolled() {
+  const el = scroll.value;
+  if (el) bottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+}
+watch(
+  () => [
+    chat.messages.length,
+    chat.messages.at(-1)?.parts.at(-1)?.text,
+    chat.notice,
+  ],
+  () => {
+    if (bottom.value) nextTick(down);
+  },
+);
+onMounted(() => {
+  chat.loadModels().catch(report);
+  apiFetch<{ available: boolean }>("/api/search/capability")
+    .then((v) => (web.value = v.available))
+    .catch(() => {});
+  apiFetch<{ skills: typeof skills.value }>("/api/skills")
+    .then((v) => (skills.value = v.skills))
+    .catch(() => {});
+  textarea.value?.focus();
+});
+onUnmounted(() => {
+  chat.abortController?.abort();
+});
+async function add(input: (File | LibraryFile)[]) {
+  if (!canAttach.value) return;
+  const id = chat.chatId;
+  uploading.value = true;
+  picker.value = false;
+  try {
+    if (input.length + files.value.length > 5) {
+      ElMessage.warning(t("common.attachmentLimit", { count: 5, limit: 5 }));
+      return;
+    }
+    for (const file of input) {
+      let value: Uploaded;
+      if (file instanceof File) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("chatId", id);
+        value = await request<Uploaded>("/api/files/upload", "POST", form);
+      } else
+        value = await request<Uploaded>(
+          "/api/library/" + file.id + "/attachment",
+          "POST",
+        );
+      if (id !== chat.chatId) return;
+      files.value.push({
+        filename: value.name,
+        mediaType: value.contentType,
+        url: value.url,
+      });
+    }
+  } finally {
+    uploading.value = false;
+    if (fileInput.value) fileInput.value.value = "";
+  }
+}
+function paste(event: ClipboardEvent) {
+  if (event.clipboardData?.files.length) {
+    event.preventDefault();
+    void add(Array.from(event.clipboardData.files)).catch(report);
+  }
+}
+function edit(m: ChatMessage) {
+  draft.value = m.parts
+    .filter((p) => p.type === "text")
+    .map((p) => p.text)
+    .join("\n");
+  files.value = m.parts.flatMap((p) =>
+    p.type === "file" && p.url && p.mediaType
+      ? [
+          {
+            filename: p.filename || t("chat.attachment"),
+            url: p.url,
+            mediaType: p.mediaType,
+          },
+        ]
+      : [],
+  );
+  editing.value = m.id;
+  textarea.value?.focus();
+}
+async function send() {
+  if (
+    disabled.value ||
+    chat.isBusy ||
+    (!draft.value.trim() && !files.value.length)
+  )
+    return;
+  if (!chat.selectedModelId) {
+    chat.error = t("chat.noModelsConfiguredHint");
+    return;
+  }
+  const id = chat.chatId;
+  const content = draft.value,
+    attachments = [...files.value];
+  uploading.value = true;
+  try {
+    if (editing.value) await chat.truncate(editing.value);
+    if (project.value && !route.params.id)
+      await request("/api/projects/" + project.value + "/chats", "POST", {
+        id,
+        title: content.slice(0, 100),
+      });
+    if (chat.chatId !== id) return;
+    draft.value = "";
+    editing.value = "";
+    files.value = [];
+    bottom.value = true;
+    const running = chat.send(content, attachments);
+    if (!route.params.id)
+      await router.replace(
+        (project.value ? "/projects/" + project.value : "") + "/chat/" + id,
+      );
+    uploading.value = false;
+    await running;
+    if (chat.error && id === chat.chatId && !draft.value) {
+      draft.value = content;
+      files.value = attachments;
+    }
+  } finally {
+    uploading.value = false;
+    nextTick(() => textarea.value?.focus());
+  }
+}
+async function retry() {
+  const m = [...chat.messages].reverse().find((m) => m.role === "user");
+  if (!m || !chat.selectedModelId || draft.value || files.value.length) return;
+  edit(m);
+  await send();
+}
+function keydown(e: KeyboardEvent) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    void send().catch(report);
+  }
+}
+async function fork() {
+  const result = await request<{ chatId: string }>("/api/chat/fork", "POST", {
+    chatId: chat.chatId,
+  });
+  await chat.loadHistory();
+  await router.push("/chat/" + result.chatId);
+}
+</script>
+<template>
+  <div
+    class="flex h-full min-w-0"
+    @dragover.prevent
+    @drop.prevent="add(Array.from($event.dataTransfer?.files || []))"
+  >
+    <div class="relative flex min-w-0 flex-1 flex-col">
+      <header v-if="!empty" class="flex min-h-14 items-center gap-3 px-5">
+        <RouterLink
+          v-if="route.params.projectId"
+          :to="'/projects/' + route.params.projectId"
+          class="icon"
+          ><Folder
+        /></RouterLink>
+        <span class="max-w-[55%] truncate text-[15px] text-muted-foreground">{{
+          title
+        }}</span>
+        <div
+          class="ml-auto flex -space-x-1"
+          v-if="chat.participants.length > 1"
+        >
+          <span
+            class="grid size-7 place-items-center rounded-full border bg-muted text-xs"
+            v-for="m in chat.participants"
+            :title="m.name || ''"
+            :key="m.userId"
+            :class="online.includes(m.userId) && 'ring-1 ring-green-500'"
+            >{{ m.name?.slice(0, 1) || "·" }}</span
+          >
+        </div>
+        <button
+          v-if="chat.isOwner && !activeProject"
+          class="btn ml-auto border-0"
+          @click="sharing = true"
+        >
+          <Share />{{ t("chat.share") }}
+        </button>
+        <button
+          v-else-if="!chat.isOwner && chat.messages.length && !chat.isBusy"
+          class="btn ml-auto"
+          @click="fork"
+        >
+          <GitFork />{{ t("chat.join.fork") }}
+        </button>
+      </header>
+      <div ref="scroll" class="min-h-0 flex-1 overflow-auto" @scroll="scrolled">
+        <div class="mx-auto max-w-[832px] px-4 pb-5 md:px-8">
+          <p class="muted p-6 text-center" v-if="chat.loadingMessages">
+            {{ t("common.loading") }}
+          </p>
+          <Message
+            v-for="(m, i) in chat.messages"
+            :key="m.id || i"
+            :message="m"
+            :last="i === chat.messages.length - 1"
+            @edit="edit"
+            @retry="retry"
+            @sources="
+              query = '';
+              sources = $event;
+            "
+          />
+          <p class="muted animate-pulse" v-if="chat.isBusy">
+            {{ chat.notice || t("chat.waiting") }}
+          </p>
+          <p v-if="indicator" class="muted">{{ indicator }}</p>
+        </div>
+      </div>
+      <div
+        class="mx-auto flex w-full max-w-[832px] flex-col items-center gap-2 px-4 pb-6 md:px-8"
+        :class="
+          empty &&
+          'absolute left-1/2 top-[30%] -translate-x-1/2 max-md:top-[20%] max-h-[75%]'
+        "
+      >
+        <button
+          v-if="!bottom"
+          class="icon rounded-full border bg-card shadow"
+          @click="down"
+          :title="t('common.scrollToBottom')"
+        >
+          <ArrowDown />
+        </button>
+        <div
+          v-if="empty && !chat.isReadonly"
+          class="mb-3 flex flex-col items-center gap-3.5"
+        >
+          <img class="size-11 opacity-50" alt="" src="/piwork-logo.svg" />
+          <h1 class="text-center text-[22px]">
+            {{ t("chat.confirmWhatShouldWeWorkOn") }}
+          </h1>
+        </div>
+        <div class="error" role="alert" v-if="chat.error">
+          {{ chat.error
+          }}<button class="icon" @click="chat.error = ''"><X /></button>
+        </div>
+        <form
+          v-if="!chat.isReadonly"
+          @submit.prevent="send"
+          class="openai-composer relative w-full"
+          :class="
+            empty ? 'openai-composer--empty' : 'openai-composer--conversation'
+          "
+        >
+          <div
+            v-if="options.length"
+            class="panel absolute bottom-full z-20 mb-1 w-full p-2 shadow-lg"
+          >
+            <button
+              type="button"
+              v-for="skill in options"
+              :key="skill.name"
+              class="item"
+              @click="
+                draft = '/' + skill.name + ' ';
+                textarea?.focus();
+              "
+            >
+              <Blocks />{{ skill.name }}
+              <span class="muted truncate">{{ skill.description }}</span>
+            </button>
+          </div>
+          <div
+            data-slot="input-group"
+            class="relative z-10 flex w-full flex-col justify-between border"
+          >
+            <div
+              v-if="editing"
+              class="flex items-center justify-between px-5 pt-3 text-link"
+            >
+              {{ t("chat.editingMessage")
+              }}<button
+                type="button"
+                class="icon"
+                @click="
+                  draft = '';
+                  editing = '';
+                  files = [];
+                "
+              >
+                <X />
+              </button>
+            </div>
+            <div class="toolbar px-5 pt-4" v-if="files.length || uploading">
+              <span
+                v-for="(f, i) in files"
+                :key="i"
+                class="flex items-center gap-2 rounded-xl border p-1.5"
+                ><img
+                  v-if="f.mediaType.startsWith('image/')"
+                  class="size-9 rounded-md object-cover"
+                  :src="f.url"
+                  alt="" /><FileText v-else :size="18" /><span
+                  class="max-w-32 truncate"
+                  >{{ f.filename }}</span
+                ><button
+                  type="button"
+                  class="icon"
+                  @click="files.splice(i, 1)"
+                  :title="t('chat.removeAttachment')"
+                >
+                  <X /></button></span
+              ><span v-if="uploading">{{ t("common.loading") }}</span>
+            </div>
+            <textarea
+              ref="textarea"
+              v-model="draft"
+              rows="1"
+              :disabled="disabled"
+              class="mx-5 mt-4 max-h-[min(320px,34dvh)] min-h-[48px] resize-none text-[16px] leading-6 outline-none placeholder:text-[var(--chat-placeholder)]"
+              :placeholder="t('chat.askAnything')"
+              @input="changed"
+              @keydown="keydown"
+              @paste="paste"
+            />
+            <div class="flex items-center gap-1.5 px-3 pb-5 pt-1">
+              <input
+                hidden
+                type="file"
+                ref="fileInput"
+                multiple
+                @change="add(Array.from(fileInput?.files || []))"
+              />
+              <ElPopover
+                v-model:visible="plus"
+                trigger="click"
+                placement="top-start"
+                :width="280"
+                :show-arrow="false"
+              >
+                <template #reference
+                  ><button
+                    class="icon rounded-full text-foreground"
+                    type="button"
+                    :title="t('chat.inputTools')"
+                  >
+                    <Plus /></button
+                ></template>
+                <button
+                  class="item"
+                  :disabled="!canAttach"
+                  @click="
+                    plus = false;
+                    fileInput?.click();
+                  "
+                >
+                  <Upload />{{ t("chat.uploadFromComputer") }}
+                </button>
+                <button
+                  class="item"
+                  :disabled="!canAttach"
+                  @click="
+                    plus = false;
+                    picker = true;
+                  "
+                >
+                  <FileText />{{ t("chat.pickDocuments") }}
+                </button>
+                <button
+                  class="item"
+                  :disabled="!web"
+                  :title="
+                    t(
+                      web
+                        ? 'chat.webSearch.actionHint'
+                        : 'chat.webSearch.unavailable',
+                    )
+                  "
+                  @click="
+                    plus = false;
+                    draft = t('chat.webSearch.promptPrefix') + draft;
+                    textarea?.focus();
+                  "
+                >
+                  <Globe />{{ t("chat.webSearch.action") }}
+                </button>
+              </ElPopover>
+              <div class="flex-1" />
+              <ElPopover
+                v-model:visible="models"
+                placement="top-end"
+                trigger="click"
+                :width="300"
+                :show-arrow="false"
+              >
+                <template #reference
+                  ><button
+                    type="button"
+                    :disabled="
+                      chat.isBusy ||
+                      (!chat.allowSwitch && chat.models.length > 0)
+                    "
+                    class="flex h-[30px] max-w-[180px] items-center gap-1 rounded-full bg-muted px-3 text-[13px]"
+                    :title="t('chatCommands.model')"
+                  >
+                    <span class="truncate">{{
+                      chat.selectedModel?.name ||
+                      chat.selectedModel?.id ||
+                      t(
+                        chat.loadedModels
+                          ? "chat.noModelConfigured"
+                          : "chat.autoModel",
+                      )
+                    }}</span
+                    ><ChevronDown :size="14" /></button
+                ></template>
+                <div v-if="!chat.models.length" class="p-4">
+                  <p>{{ t("chat.noModelsConfiguredHint") }}</p>
+                  <RouterLink
+                    class="mt-3 block text-link"
+                    v-if="session.profile?.role === 'admin'"
+                    to="/admin/models"
+                    >{{ t("admin.modelManagement") }}</RouterLink
+                  >
+                </div>
+                <div v-else class="max-h-80 overflow-auto">
+                  <label class="item"
+                    ><Search /><input
+                      v-model="modelQuery"
+                      :placeholder="t('appSidebar.search')"
+                  /></label>
+                  <button
+                    v-for="m in choices"
+                    :key="m.id"
+                    class="item"
+                    @click="
+                      chat.selectedModelId = m.id;
+                      models = false;
+                    "
+                  >
+                    <span class="flex-1 truncate">{{ m.name || m.id }}</span
+                    ><Check v-if="m.id === chat.selectedModelId" />
+                  </button></div
+              ></ElPopover>
+              <button
+                v-if="chat.isBusy"
+                type="button"
+                class="icon rounded-full bg-foreground text-background"
+                :title="t('chat.stopGenerating')"
+                @click="chat.stop"
+              >
+                <Square fill="currentColor" />
+              </button>
+              <button
+                v-else
+                class="grid size-[30px] place-items-center rounded-full bg-primary text-white disabled:opacity-20!"
+                type="submit"
+                :disabled="disabled || (!draft.trim() && !files.length)"
+                :title="t('chat.askAnythingAction')"
+              >
+                <ArrowUp :size="20" />
+              </button>
+            </div>
+          </div>
+          <div
+            v-if="empty && !route.params.id"
+            class="relative z-0 mx-5 -mt-4 flex h-[60px] items-end rounded-b-2xl bg-[#f7f7f7] px-1.5 pb-1.5 dark:bg-muted"
+          >
+            <ElPopover
+              v-model:visible="folders"
+              trigger="click"
+              placement="bottom-start"
+              :width="266"
+              :show-arrow="false"
+            >
+              <template #reference
+                ><button
+                  type="button"
+                  class="flex h-[30px] min-w-0 items-center gap-2 rounded-lg px-2 text-muted-foreground hover:bg-card"
+                >
+                  <Folder :size="17" /><span class="truncate">{{
+                    activeProject?.name || t("chat.project")
+                  }}</span>
+                </button></template
+              >
+              <div class="max-h-64 overflow-auto">
+                <button
+                  v-if="project"
+                  class="item"
+                  @click="
+                    project = '';
+                    folders = false;
+                  "
+                >
+                  {{ t("chat.clearProjectSelection") }}
+                </button>
+                <button
+                  v-for="p in projects.list"
+                  :key="p.id"
+                  class="item"
+                  @click="
+                    project = p.id;
+                    folders = false;
+                  "
+                >
+                  <Folder />{{ p.name }}
+                </button>
+                <button
+                  class="item"
+                  @click="
+                    async () => {
+                      folders = false;
+                      project = (await projects.create()) || project;
+                    }
+                  "
+                >
+                  <Plus />{{ t("chat.newProject") }}
+                </button>
+              </div></ElPopover
+            >
+          </div>
+        </form>
+      </div>
+    </div>
+    <aside
+      v-if="sources.length"
+      class="flex w-[420px] max-w-full shrink-0 flex-col border-l bg-card max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-30"
+    >
+      <header class="panel-title h-14">
+        {{ t("chat.webSourcesTitle", { count: sources.length })
+        }}<button class="icon" @click="sources = []"><X /></button>
+      </header>
+      <div class="overflow-auto p-5">
+        <input
+          v-if="sources.length > 6"
+          class="field mb-4"
+          v-model="query"
+          :placeholder="t('chat.filterSources')"
+        />
+        <a
+          v-for="s in visibleSources"
+          :key="s.url"
+          :href="s.url"
+          class="mb-6 block hover:text-link"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span
+            class="mb-1 flex items-center gap-2 text-xs text-muted-foreground"
+            ><Globe :size="15" />{{ s.url.split("/")[2] }}</span
+          ><strong class="line-clamp-2">{{ s.title }}</strong>
+          <p class="mt-1 line-clamp-3 text-xs text-muted-foreground">
+            {{ s.snippet }}
+          </p></a
+        >
+      </div>
+    </aside>
+    <ShareDialog v-if="sharing" :id="chat.chatId" @close="sharing = false" />
+    <LibraryPicker
+      v-if="picker"
+      :limit="5 - files.length"
+      @close="picker = false"
+      @selected="add"
+    />
+  </div>
+</template>

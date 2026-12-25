@@ -7,8 +7,8 @@ Thanks for your interest in contributing!
 1. Fork and clone the repository.
 2. Install [Node.js](https://nodejs.org) >= 22 and enable [pnpm](https://pnpm.io) (`corepack enable`).
 3. `pnpm install`
-4. Copy `.env.example` to `.env.local`, point `POSTGRES_URL` at a local PostgreSQL database, and set `AUTH_SECRET` (any random string).
-5. `pnpm db:migrate && pnpm dev` → <http://localhost:3000>
+4. Copy `server/.env.example` to `server/.env.local`, point `POSTGRES_URL` at a local PostgreSQL database, and set `AUTH_SECRET` (any random string).
+5. `pnpm db:migrate && pnpm dev` → <http://localhost:5173>
 
 ## Development workflow
 
@@ -39,7 +39,7 @@ All commit messages are in **English** and follow [Conventional Commits](https:/
 Run the relevant suites before opening a pull request:
 
 ```bash
-pnpm exec tsc --noEmit   # type check
+pnpm type-check   # type check
 pnpm test:unit           # unit tests
 pnpm test:runtime        # runtime tests
 pnpm test:runtime:db     # DB tests (needs local PostgreSQL)
@@ -47,7 +47,7 @@ pnpm check               # lint (Biome via Ultracite)
 ```
 
 - Unit tests belong in `tests/unit/…`, E2E tests in `tests/e2e/…`, fixtures under `tests/fixtures/`.
-- Never place test files inside `app/` or `lib/`.
+- Place Vue tests under `app/tests/` and API tests under `server/tests/`.
 
 ## Pull requests
 
