@@ -10,6 +10,8 @@ import {
   ChevronRight,
   Globe,
 } from "lucide-vue-next";
+import { documentResult } from "../api/artifacts";
+import { collectSources } from "../api/sources";
 import { markdown } from "../composables/markdown";
 import type { ChatMessage, MessagePart, ChatSource } from "../types/chat";
 import { useChatStore } from "../stores/chat";
@@ -37,22 +39,7 @@ const text = computed(() =>
     .map((p) => p.text)
     .join("\n"),
 );
-const sources = computed(() =>
-  props.message.parts.flatMap((p) => {
-    if (!["source-url", "data-web-source"].includes(p.type)) return [];
-    const data = p.data || p;
-    const url = String(data.url || "");
-    return /^https?:\/\//i.test(url)
-      ? [
-          {
-            title: String(data.title || url),
-            url,
-            snippet: String(p.data?.snippet || ""),
-          },
-        ]
-      : [];
-  }),
-);
+const sources = computed(() => collectSources(props.message.parts));
 function file(p: MessagePart) {
   const f: Record<string, unknown> = p.data || p;
   const url = String(f.url || "");
@@ -122,6 +109,14 @@ function file(p: MessagePart) {
         /><FileText v-else />
         <span class="max-w-[200px] truncate">{{ file(p).name }}</span></a
       >
+      <button
+        v-else-if="documentResult(p)"
+        class="btn my-3 max-w-full"
+        @click="chat.artifact = documentResult(p)"
+      >
+        <FileText /><span class="truncate">{{ documentResult(p)?.title }}</span
+        ><ChevronRight />
+      </button>
       <div
         v-else-if="p.type.startsWith('tool-') || p.type === 'dynamic-tool'"
         class="panel my-3 p-4 text-sm"

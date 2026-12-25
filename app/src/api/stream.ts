@@ -6,6 +6,7 @@ export async function consume(
   assistant: ChatMessage,
   onCursor: (value: Cursor) => void,
   onStatus: (value: string) => void,
+  onArtifact: (type: string, value: unknown) => void,
 ) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -19,6 +20,7 @@ export async function consume(
     const chunk = JSON.parse(raw);
     const { type, id, data, toolCallId } = chunk;
     const parts = assistant.parts;
+    if (type.startsWith("data-")) onArtifact(type, data);
     if (type === "start") {
       if (chunk.messageId) assistant.id = chunk.messageId;
       return;

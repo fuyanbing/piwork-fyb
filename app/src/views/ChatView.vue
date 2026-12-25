@@ -19,6 +19,9 @@ import {
   Search,
   Blocks,
 } from "lucide-vue-next";
+import { useCommands } from "../composables/commands";
+import { useUploadLimit } from "../composables/uploadLimit";
+import ArtifactPanel from "../components/ArtifactPanel.vue";
 import Message from "../components/Message.vue";
 import ShareDialog from "../components/ShareDialog.vue";
 import LibraryPicker from "../components/LibraryPicker.vue";
@@ -26,7 +29,7 @@ import { useChatStore } from "../stores/chat";
 import { useSessionStore } from "../stores/session";
 import { useProjects } from "../stores/projects";
 import { useCollaboration } from "../composables/collaboration";
-import { apiFetch, createId } from "../api/client";
+import { apiFetch } from "../api/client";
 import { request, report } from "../composables/actions";
 import type { ChatFile, ChatMessage, ChatSource } from "../types/chat";
 import type { LibraryFile, Upload as Uploaded } from "../types/library";
@@ -55,14 +58,9 @@ const sharing = ref(false),
   web = ref(false);
 const sources = ref<ChatSource[]>([]),
   files = ref<ChatFile[]>([]);
-const skills = ref<{ name: string; description: string }[]>([]);
-const options = computed(() =>
-  draft.value.startsWith("/") && !draft.value.includes(" ")
-    ? skills.value
-        .filter((x) => x.name.includes(draft.value.slice(1)))
-        .slice(0, 6)
-    : [],
-);
+const { options, skills, selectedSkill, commandIndex, list, choose, navigate } =
+  useCommands(draft, textarea, models);
+const { withinLimit } = useUploadLimit();
 const activeProject = computed(() =>
   projects.list.find((p) => p.id === (route.params.projectId || project.value)),
 );
@@ -111,6 +109,12 @@ function reset() {
     "";
 }
 watch(() => chat.chatId, reset, { flush: "sync" });
+watch(
+  () => chat.artifact,
+  (doc) => {
+    if (doc) sources.value = [];
+  },
+);
 watch(sharing, async (open, previous) => {
   const id = chat.chatId;
   if (open || !previous || !chat.isOwner) return;
@@ -174,8 +178,33 @@ onMounted(() => {
 onUnmounted(() => {
   chat.abortController?.abort();
 });
+const fileThreshold = 2000;
+const maxCharacters = 50_000;
+function textFile(value: string) {
+  const now = new Date();
+  const stamp = now
+    .toISOString()
+    .slice(0, 19)
+    .replaceAll(/[-:]/g, "")
+    .replace("T", "-");
+  return new File(
+    [value.replace(/\r\n?/g, "\n")],
+    "pasted-text-" + stamp + ".txt",
+    { type: "text/plain" },
+  );
+}
+async function uploadChatFile(file: File, id: string) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("chatId", id);
+  return request<Uploaded>("/api/files/upload", "POST", form);
+}
 async function add(input: (File | LibraryFile)[]) {
-  if (!canAttach.value) return;
+  if (
+    !canAttach.value ||
+    !withinLimit(input.filter((item): item is File => item instanceof File))
+  )
+    return;
   const id = chat.chatId;
   uploading.value = true;
   picker.value = false;
@@ -187,10 +216,7 @@ async function add(input: (File | LibraryFile)[]) {
     for (const file of input) {
       let value: Uploaded;
       if (file instanceof File) {
-        const form = new FormData();
-        form.append("file", file);
-        form.append("chatId", id);
-        value = await request<Uploaded>("/api/files/upload", "POST", form);
+        value = await uploadChatFile(file, id);
       } else
         value = await request<Uploaded>(
           "/api/library/" + file.id + "/attachment",
@@ -212,9 +238,30 @@ function paste(event: ClipboardEvent) {
   if (event.clipboardData?.files.length) {
     event.preventDefault();
     void add(Array.from(event.clipboardData.files)).catch(report);
+    return;
+  }
+  const value = event.clipboardData?.getData("text/plain");
+  if (
+    value &&
+    value.length > fileThreshold &&
+    canAttach.value &&
+    !selectedSkill.value
+  ) {
+    event.preventDefault();
+    const id = chat.chatId;
+    void add([textFile(value)])
+      .then(() => {
+        if (chat.chatId === id)
+          ElMessage.success(t("chat.longTextAttachedAsTxt"));
+      })
+      .catch((err) => {
+        if (chat.chatId === id) draft.value += value;
+        report(err);
+      });
   }
 }
 function edit(m: ChatMessage) {
+  selectedSkill.value = undefined;
   draft.value = m.parts
     .filter((p) => p.type === "text")
     .map((p) => p.text)
@@ -237,7 +284,7 @@ async function send() {
   if (
     disabled.value ||
     chat.isBusy ||
-    (!draft.value.trim() && !files.value.length)
+    (!draft.value.trim() && !files.value.length && !selectedSkill.value)
   )
     return;
   if (!chat.selectedModelId) {
@@ -245,10 +292,42 @@ async function send() {
     return;
   }
   const id = chat.chatId;
-  const content = draft.value,
+  const content = selectedSkill.value
+      ? ("/" + selectedSkill.value.name + " " + draft.value.trim()).trim()
+      : draft.value,
     attachments = [...files.value];
+  if (content.length > maxCharacters) {
+    ElMessage.warning(
+      t("chat.messageTooLong", {
+        limit: maxCharacters.toLocaleString("en-US"),
+      }),
+    );
+    return;
+  }
   uploading.value = true;
+  let text = content;
   try {
+    if (
+      !selectedSkill.value &&
+      !project.value &&
+      content.trim().length > fileThreshold &&
+      attachments.length < 5
+    ) {
+      // Preserve the original message if the optional file conversion fails.
+      const uploaded = await uploadChatFile(textFile(content), id).catch(
+        () => null,
+      );
+      if (id !== chat.chatId) return;
+      if (uploaded) {
+        attachments.push({
+          filename: uploaded.name,
+          mediaType: uploaded.contentType,
+          url: uploaded.url,
+        });
+        text = "";
+        ElMessage.success(t("chat.longTextAttachedAsTxt"));
+      }
+    }
     if (editing.value) await chat.truncate(editing.value);
     if (project.value && !route.params.id)
       await request("/api/projects/" + project.value + "/chats", "POST", {
@@ -257,10 +336,11 @@ async function send() {
       });
     if (chat.chatId !== id) return;
     draft.value = "";
+    selectedSkill.value = undefined;
     editing.value = "";
     files.value = [];
     bottom.value = true;
-    const running = chat.send(content, attachments);
+    const running = chat.send(text, attachments);
     if (!route.params.id)
       await router.replace(
         (project.value ? "/projects/" + project.value : "") + "/chat/" + id,
@@ -268,7 +348,7 @@ async function send() {
     uploading.value = false;
     await running;
     if (chat.error && id === chat.chatId && !draft.value) {
-      draft.value = content;
+      draft.value = text;
       files.value = attachments;
     }
   } finally {
@@ -283,6 +363,7 @@ async function retry() {
   await send();
 }
 function keydown(e: KeyboardEvent) {
+  if (navigate(e)) return;
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     void send().catch(report);
@@ -355,6 +436,7 @@ async function fork() {
             @retry="retry"
             @sources="
               query = '';
+              chat.artifact = undefined;
               sources = $event;
             "
           />
@@ -402,20 +484,27 @@ async function fork() {
         >
           <div
             v-if="options.length"
-            class="panel absolute bottom-full z-20 mb-1 w-full p-2 shadow-lg"
+            ref="list"
+            role="listbox"
+            class="panel absolute bottom-full z-20 mb-1 max-h-[min(260px,28dvh)] w-full overflow-y-auto! p-2 shadow-lg"
           >
             <button
               type="button"
-              v-for="skill in options"
-              :key="skill.name"
+              role="option"
+              :aria-selected="commandIndex === i"
+              v-for="(item, i) in options"
+              :key="item.name"
               class="item"
-              @click="
-                draft = '/' + skill.name + ' ';
-                textarea?.focus();
-              "
+              :class="{ active: commandIndex === i }"
+              @mouseenter="commandIndex = i"
+              @mousedown.prevent
+              @click="choose(item)"
             >
-              <Blocks />{{ skill.name }}
-              <span class="muted truncate">{{ skill.description }}</span>
+              <Blocks /> <span class="shrink-0">/{{ item.name }}</span>
+              <span v-if="item.displayName" class="font-medium">{{
+                item.displayName
+              }}</span>
+              <span class="muted truncate">{{ item.description }}</span>
             </button>
           </div>
           <div
@@ -460,6 +549,19 @@ async function fork() {
                   <X /></button></span
               ><span v-if="uploading">{{ t("common.loading") }}</span>
             </div>
+            <button
+              v-if="selectedSkill"
+              type="button"
+              class="badge ml-5 mt-3 flex items-center gap-2 self-start"
+              @click="
+                selectedSkill = undefined;
+                textarea?.focus();
+              "
+            >
+              <Blocks :size="14" />{{
+                selectedSkill.displayName || selectedSkill.name
+              }}<X :size="14" />
+            </button>
             <textarea
               ref="textarea"
               v-model="draft"
@@ -559,8 +661,7 @@ async function fork() {
                           ? "chat.noModelConfigured"
                           : "chat.autoModel",
                       )
-                    }}</span
-                    ><ChevronDown :size="14" /></button
+                    }}</span><ChevronDown :size="14" /></button
                 ></template>
                 <div v-if="!chat.models.length" class="p-4">
                   <p>{{ t("chat.noModelsConfiguredHint") }}</p>
@@ -586,8 +687,9 @@ async function fork() {
                       models = false;
                     "
                   >
-                    <span class="flex-1 truncate">{{ m.name || m.id }}</span
-                    ><Check v-if="m.id === chat.selectedModelId" />
+                    <span class="flex-1 truncate">{{
+                      m.name || m.id
+                    }}</span><Check v-if="m.id === chat.selectedModelId" />
                   </button></div
               ></ElPopover>
               <button
@@ -603,7 +705,9 @@ async function fork() {
                 v-else
                 class="grid size-[30px] place-items-center rounded-full bg-primary text-white disabled:opacity-20!"
                 type="submit"
-                :disabled="disabled || (!draft.trim() && !files.length)"
+                :disabled="
+                  disabled || (!draft.trim() && !files.length && !selectedSkill)
+                "
                 :title="t('chat.askAnythingAction')"
               >
                 <ArrowUp :size="20" />
@@ -670,8 +774,14 @@ async function fork() {
         </form>
       </div>
     </div>
+    <ArtifactPanel
+      v-if="chat.artifact"
+      :doc="chat.artifact"
+      :readonly="chat.isReadonly"
+      @close="chat.artifact = undefined"
+    />
     <aside
-      v-if="sources.length"
+      v-else-if="sources.length"
       class="flex w-[420px] max-w-full shrink-0 flex-col border-l bg-card max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-30"
     >
       <header class="panel-title h-14">
@@ -685,6 +795,9 @@ async function fork() {
           v-model="query"
           :placeholder="t('chat.filterSources')"
         />
+        <p class="muted py-5" v-if="!visibleSources.length">
+          {{ t("chat.noMatchingSources") }}
+        </p>
         <a
           v-for="s in visibleSources"
           :key="s.url"
@@ -695,7 +808,18 @@ async function fork() {
         >
           <span
             class="mb-1 flex items-center gap-2 text-xs text-muted-foreground"
-            ><Globe :size="15" />{{ s.url.split("/")[2] }}</span
+            ><img
+              loading="lazy"
+              class="size-4 rounded-sm"
+              alt=""
+              :src="
+                '/api/favicon?host=' + encodeURIComponent(s.url.split('/')[2])
+              "
+              @error="($event.target as HTMLImageElement).hidden = true"
+            />{{ s.url.split("/")[2]
+            }}<time v-if="s.publishedAt">{{
+              s.publishedAt.slice(0, 10)
+            }}</time></span
           ><strong class="line-clamp-2">{{ s.title }}</strong>
           <p class="mt-1 line-clamp-3 text-xs text-muted-foreground">
             {{ s.snippet }}

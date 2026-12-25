@@ -20,6 +20,7 @@ import { t, date } from "../i18n";
 import { fileIcon, type LibraryFile } from "../types/library";
 import { inputName, useResource, request } from "../composables/actions";
 import DocumentEditor from "../components/DocumentEditor.vue";
+import { useUploadLimit } from "../composables/uploadLimit";
 import State from "../components/State.vue";
 import { createId } from "../api/client";
 const route = useRoute(),
@@ -163,7 +164,9 @@ async function save() {
     busy.value = false;
   }
 }
+const { maxSize, withinLimit } = useUploadLimit();
 async function upload(files: File[]) {
+  if (!withinLimit(files)) return;
   if (busy.value) return;
   busy.value = true;
   const folder = parent.value;
@@ -214,6 +217,13 @@ function view() {
       </button>
     </header>
     <p class="muted">{{ t("documents.description") }}</p>
+    <p class="muted text-xs mt-2">
+      {{
+        maxSize.maxFileSizeMB
+          ? t("documents.limits", { maxMB: maxSize.maxFileSizeMB })
+          : t("documents.limitsUnavailable")
+      }}
+    </p>
     <div class="toolbar my-6">
       <label class="field flex max-w-md items-center gap-2"
         ><Search :size="16" /><input
@@ -243,8 +253,10 @@ function view() {
       </button>
     </nav>
     <div class="toolbar mb-4">
-      <button @click="openFolder()">{{ t("documents.myFiles") }}</button
-      ><template v-for="item in trail" :key="item.id"
+      <button @click="openFolder()">
+        {{ t("documents.myFiles") }}</button><template
+        v-for="item in trail"
+        :key="item.id"
         ><ChevronRight :size="15" /><button @click="openFolder(item.id)">
           {{ item.name }}
         </button></template

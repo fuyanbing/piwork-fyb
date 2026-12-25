@@ -1,3 +1,4 @@
+import { artifactReader, type Artifact } from "../api/artifacts";
 import { defineStore } from "pinia";
 import { reactive } from "vue";
 import { apiFetch, createId } from "../api/client";
@@ -20,6 +21,7 @@ type History = { chats: ChatSummary[]; hasMore: boolean };
 
 export const useChatStore = defineStore("chat", {
   state: () => ({
+    artifact: undefined as Artifact | undefined,
     chats: [] as ChatSummary[],
     messages: [] as ChatMessage[],
     votes: [] as Vote[],
@@ -77,6 +79,7 @@ export const useChatStore = defineStore("chat", {
     newChat(id = createId()) {
       this.abortController?.abort();
       this.abortController = null;
+      this.artifact = undefined;
       this.chatId = id;
       this.messages = [];
       this.participants = [];
@@ -156,6 +159,9 @@ export const useChatStore = defineStore("chat", {
       const assistant =
         continuation ||
         reactive<ChatMessage>({ role: "assistant", id: "", parts: [] });
+      const receiveArtifact = artifactReader((doc) => {
+        if (!controller.signal.aborted) this.artifact = doc;
+      });
       let cursor: Cursor | undefined;
       const resume = () =>
         fetch(
@@ -209,6 +215,7 @@ export const useChatStore = defineStore("chat", {
             (status) => {
               if (!controller.signal.aborted) this.notice = status;
             },
+            receiveArtifact,
           );
         };
         try {
@@ -244,6 +251,7 @@ export const useChatStore = defineStore("chat", {
             e instanceof Error ? e.message : t("chat.failedExecuteAction");
       } finally {
         if (this.abortController === controller) {
+          if (this.artifact?.streaming) this.artifact = undefined;
           if (!assistant.parts.length && !continuation)
             this.messages = this.messages.filter((m) => m !== assistant);
           this.abortController = null;

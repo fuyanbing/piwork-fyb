@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { Eye, Pencil } from "lucide-vue-next";
+import { Eye, Pencil, Copy } from "lucide-vue-next";
 import { t, date } from "../i18n";
-import { request, useResource } from "../composables/actions";
+import { copy, request, useResource } from "../composables/actions";
 import { markdown } from "../composables/markdown";
 import State from "./State.vue";
-const props = defineProps<{ id: string }>();
+const props = defineProps<{ id: string; readonly?: boolean }>();
 const emit = defineEmits<{ saved: [] }>();
 type Version = {
   kind: "text" | "sheet" | "code" | "image";
@@ -21,6 +21,31 @@ const versions = computed(() =>
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
   ),
 );
+type Suggestion = {
+  id: string;
+  description: string;
+  originalText: string;
+  suggestedText: string;
+  documentCreatedAt: string;
+  isResolved: boolean;
+};
+const { data: suggestions } = useResource<Suggestion[]>(
+  () => "/api/suggestions?documentId=" + encodeURIComponent(props.id),
+  [],
+);
+const changes = computed(() =>
+  suggestions.value.filter(
+    (s) =>
+      !s.isResolved &&
+      s.documentCreatedAt === current.value?.createdAt &&
+      s.originalText &&
+      draft.value.includes(s.originalText),
+  ),
+);
+function apply(s: Suggestion) {
+  draft.value = draft.value.replace(s.originalText, () => s.suggestedText);
+  editing.value = true;
+}
 const index = ref(0),
   editing = ref(false),
   busy = ref(false),
@@ -36,7 +61,7 @@ watch(
 );
 async function save() {
   const doc = current.value;
-  if (busy.value || !doc || index.value !== 0) return;
+  if (props.readonly || busy.value || !doc || index.value !== 0) return;
   busy.value = true;
   try {
     await request(url(), "POST", {
@@ -62,7 +87,7 @@ async function save() {
           v-if="versions.length > 1"
           class="field max-w-xs"
           v-model="index"
-          :disabled="busy || editing"
+          :disabled="busy || editing || draft !== current.content"
         >
           <option v-for="(doc, i) in versions" :value="i" :key="doc.createdAt">
             {{ date(doc.createdAt) }} · {{ versions.length - i }} /
@@ -71,7 +96,15 @@ async function save() {
         </select>
         <small v-else class="muted">{{ date(current.createdAt) }}</small>
         <button
-          v-if="!index && current.kind !== 'image'"
+          class="icon"
+          v-if="current.kind !== 'image'"
+          :title="t('artifactActions.copyToClipboard')"
+          @click="copy(draft)"
+        >
+          <Copy />
+        </button>
+        <button
+          v-if="!readonly && !index && current.kind !== 'image'"
           class="btn ml-auto"
           :disabled="busy"
           @click="editing = !editing"
@@ -82,7 +115,12 @@ async function save() {
         </button>
         <button
           class="btn solid"
-          v-if="!index && current.kind !== 'image' && draft !== current.content"
+          v-if="
+            !readonly &&
+            !index &&
+            current.kind !== 'image' &&
+            draft !== current.content
+          "
           @click="save"
           :disabled="busy"
         >
@@ -111,6 +149,22 @@ async function save() {
         v-html="markdown(draft)"
       />
       <pre v-else class="max-h-[55vh] overflow-auto">{{ draft }}</pre>
+      <details v-if="current.kind === 'text' && changes.length" class="mt-4">
+        <summary>{{ t("common.suggestion") }} ({{ changes.length }})</summary>
+        <div v-for="s in changes" :key="s.id" class="panel mt-3 p-3">
+          <p class="muted">{{ s.description }}</p>
+          <del>{{ s.originalText }}</del>
+          <p>{{ s.suggestedText }}</p>
+          <button
+            v-if="!readonly && !index"
+            class="btn mt-2"
+            :disabled="busy"
+            @click="apply(s)"
+          >
+            {{ t("chat.edit") }}
+          </button>
+        </div>
+      </details>
     </template></State
   >
 </template>
