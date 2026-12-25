@@ -77,14 +77,16 @@ async function buildCatalog(): Promise<BuiltinPluginPackage[]> {
 async function zipDirectory(dir: string): Promise<Uint8Array | null> {
   const entries: Record<string, Uint8Array> = {};
   for await (const relativePath of glob("**/*", { cwd: dir })) {
-    if (relativePath.startsWith("dist/")) {
+    // ZIP entry names must use POSIX separators on every operating system.
+    const zipPath = relativePath.replace(/\\/g, "/");
+    if (zipPath === "dist" || zipPath.startsWith("dist/")) {
       continue;
     }
     const absolute = join(dir, relativePath);
     if (!(await stat(absolute)).isFile()) {
       continue;
     }
-    entries[relativePath] = new Uint8Array(await readFile(absolute));
+    entries[zipPath] = new Uint8Array(await readFile(absolute));
   }
   return Object.keys(entries).length > 0
     ? zipSync(entries, { level: 6 })
