@@ -36,5 +36,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter piwork...
+      - name: Check server types and unit tests
+        if: runner.os == 'Linux'
+        run: |
+          pnpm --dir server exec tsc --noEmit
+          pnpm test:unit
       - working-directory: server
         run: node --conditions=react-server --import tsx --test tests/unit/admin/model-plugin-build-concurrency.test.ts tests/unit/admin/workspace-migration.test.ts
+      - name: Run server runtime tests with Unix sockets
+        if: runner.os == 'Linux'
+        run: pnpm test:runtime

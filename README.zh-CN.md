@@ -2,13 +2,14 @@
 
 <div align="center">
 
-<img src="public/piwork-logo.svg" alt="piwork logo" width="120" height="120">
+<img src="app/public/piwork-logo.svg" alt="piwork logo" width="120" height="120">
 
 # piwork
 
 **基于 [Pi Agent](https://github.com/earendil-works/pi) SDK 的企业智能体平台 —— 聊天、Skill、沙箱执行与组织管理，集成于单个 Next.js 应用。**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![Vue 3](https://img.shields.io/badge/Vue_3-42b883?logo=vuedotjs&logoColor=white)](https://vuejs.org)
 [![Next.js 16](https://img.shields.io/badge/Next.js_16-000000.svg?logo=nextdotjs&logoColor=white)](https://nextjs.org)
 [![React 19](https://img.shields.io/badge/React_19-61DAFB.svg?logo=react&logoColor=black)](https://react.dev)
 [![Pi Agent 1.10.0](https://img.shields.io/badge/Pi_Agent-1.10.0-7C3AED.svg)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)

@@ -5,7 +5,7 @@ Thanks for your interest in contributing!
 ## Getting started
 
 1. Fork and clone the repository.
-2. Install [Node.js](https://nodejs.org) >= 22 and enable [pnpm](https://pnpm.io) (`corepack enable`).
+2. Install [Node.js](https://nodejs.org) >= 22.13 and enable [pnpm](https://pnpm.io) (`corepack enable`).
 3. `pnpm install`
 4. Copy `server/.env.example` to `server/.env.local`, point `POSTGRES_URL` at a local PostgreSQL database, and set `AUTH_SECRET` (any random string).
 5. `pnpm db:migrate && pnpm dev` → <http://localhost:5173>
