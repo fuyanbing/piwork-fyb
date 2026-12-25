@@ -58,9 +58,10 @@ async function zipPluginDir(dir: string): Promise<Uint8Array> {
         await walk(absolute);
         continue;
       }
-      entries[absolute.slice(root.length + 1)] = new Uint8Array(
-        await readFile(absolute)
-      );
+      const zipPath = absolute
+        .slice(root.length + 1)
+        .replace(/\\/g, "/");
+      entries[zipPath] = new Uint8Array(await readFile(absolute));
     }
   };
   await walk(root);
