@@ -157,14 +157,14 @@ dbTest(
   "Document versions appear once and download the latest content",
   async () => {
     const id = crypto.randomUUID();
-    await saveDocument({
+    const [first] = await saveDocument({
       content: "version one",
       id,
       kind: "text",
       title: "经营分析",
       userId: owner,
     });
-    await saveDocument({
+    const [second] = await saveDocument({
       content: "version two",
       id,
       kind: "text",
@@ -180,7 +180,20 @@ dbTest(
       "version two"
     );
     assert.equal(await readLibraryDocument(other, id), undefined);
-    await updateDocumentContent({ content: "manual edit", id });
+    assert.equal(
+      await updateDocumentContent({
+        baseCreatedAt: first.createdAt.toISOString(),
+        content: "delayed autosave",
+        id,
+      }),
+      null
+    );
+    assert.equal((await readLibraryDocument(owner, id))?.content, "version two");
+    await updateDocumentContent({
+      baseCreatedAt: second.createdAt.toISOString(),
+      content: "manual edit",
+      id,
+    });
     assert.equal(
       (await readLibraryDocument(owner, id))?.content,
       "manual edit"

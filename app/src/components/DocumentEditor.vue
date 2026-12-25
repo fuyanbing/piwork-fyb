@@ -17,6 +17,7 @@ import {
 } from "lucide-vue-next";
 import { t, date } from "../i18n";
 import { copy, report, request, useResource } from "../composables/actions";
+import { ApiError } from "../api/client";
 import { markdown } from "../composables/markdown";
 import { diffWordsWithSpace } from "diff";
 
@@ -35,6 +36,8 @@ const props = defineProps<{
   readonly?: boolean;
   chat?: boolean;
   disabled?: boolean;
+  revision?: number;
+  suggestionRevision?: number;
 }>();
 const emit = defineEmits<{ saved: []; ask: [string] }>();
 type Version = {
@@ -58,7 +61,7 @@ type Suggestion = {
   documentCreatedAt: string;
   isResolved: boolean;
 };
-const { data: suggestions } = useResource<Suggestion[]>(
+const { data: suggestions, load: loadSuggestions } = useResource<Suggestion[]>(
   () => "/api/suggestions?documentId=" + encodeURIComponent(props.id),
   [],
 );
@@ -128,9 +131,56 @@ watch(
 );
 let timer: ReturnType<typeof setTimeout> | undefined;
 let closing = false;
+const conflict = ref(false);
+function reload() {
+  clearTimeout(timer);
+  draft.value = current.value?.content ?? "";
+  conflict.value = false;
+  index.value = 0;
+  void load();
+}
+watch(
+  () => props.suggestionRevision,
+  () => void loadSuggestions(),
+);
+watch(
+  () => props.revision,
+  () => {
+    if (dirty.value || busy.value) {
+      clearTimeout(timer);
+      conflict.value = true;
+    } else reload();
+  },
+);
+async function copyDocument() {
+  if (current.value?.kind === "image") {
+    try {
+      const response = await fetch(
+        "data:image/png;base64," +
+          draft.value.replace(/^data:image\/[^;]+;base64,/, ""),
+      );
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": await response.blob() }),
+      ]);
+      ElMessage.success(t("artifactActions.imageCopied"));
+    } catch {
+      ElMessage.error(t("chat.copyFailed"));
+    }
+    return;
+  }
+  if (current.value?.kind === "sheet") {
+    const { parse, unparse } = await import("papaparse");
+    const values = parse<string[]>(draft.value, { delimiter: "," }).data;
+    return copy(
+      unparse(values.filter((row) => row.some((cell) => cell.trim()))),
+    );
+  }
+  return copy(draft.value);
+}
+
 function schedule() {
   clearTimeout(timer);
-  if (!locked.value && dirty.value)
+  if (!locked.value && dirty.value && !conflict.value)
     timer = setTimeout(() => save(true).catch(report), 1800);
 }
 watch(draft, schedule);
@@ -141,7 +191,8 @@ onBeforeUnmount(() => {
 });
 async function save(quiet = false) {
   const doc = current.value;
-  if (locked.value || busy.value || !doc || !dirty.value) return;
+  if (conflict.value || locked.value || busy.value || !doc || !dirty.value)
+    return;
   clearTimeout(timer);
   const content = draft.value;
   busy.value = true;
@@ -151,10 +202,15 @@ async function save(quiet = false) {
       kind: doc.kind,
       content,
       isManualEdit: true,
+      baseCreatedAt: doc.createdAt,
     });
     doc.content = content;
     if (!quiet) ElMessage.success(t("documents.saved"));
     emit("saved");
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 409) throw err;
+    conflict.value = true;
+    if (closing) ElMessage.error(t("editor.stale"));
   } finally {
     busy.value = false;
     if (draft.value !== content && dirty.value) {
@@ -172,6 +228,17 @@ async function save(quiet = false) {
       @keydown.ctrl.s.prevent="save()"
       @keydown.meta.s.prevent="save()"
     >
+      <div v-if="conflict" class="panel p-4 mb-3" role="alert">
+        <p class="mb-3">{{ t("editor.conflict") }}</p>
+        <div class="toolbar">
+          <button class="btn" @click="copyDocument">
+            {{ t("artifactActions.copyToClipboard") }}
+          </button>
+          <button class="btn solid" :disabled="busy" @click="reload">
+            {{ t("editor.latest") }}
+          </button>
+        </div>
+      </div>
       <div class="toolbar mb-4">
         <template v-if="versions.length > 1">
           <button
@@ -216,19 +283,20 @@ async function save(quiet = false) {
         </template>
         <small v-else class="muted">{{ date(current.createdAt) }}</small>
         <button
-          v-if="current.kind !== 'image'"
           class="icon"
           :title="
             t(
               'artifactActions.' +
-                (current.kind === 'sheet'
-                  ? 'copyAsCsv'
-                  : current.kind === 'code'
-                    ? 'copyCodeToClipboard'
-                    : 'copyToClipboard'),
+                (current.kind === 'image'
+                  ? 'copyImageToClipboard'
+                  : current.kind === 'sheet'
+                    ? 'copyAsCsv'
+                    : current.kind === 'code'
+                      ? 'copyCodeToClipboard'
+                      : 'copyToClipboard'),
             )
           "
-          @click="copy(draft)"
+          @click="copyDocument"
         >
           <Copy />
         </button>
@@ -243,7 +311,7 @@ async function save(quiet = false) {
         </button>
         <button
           class="btn solid"
-          v-if="!locked && dirty"
+          v-if="!locked && dirty && !conflict"
           @click="save()"
           :disabled="busy"
         >
@@ -308,7 +376,7 @@ async function save(quiet = false) {
           class="btn"
           v-for="key in prompts"
           :key="key"
-          :disabled="disabled || busy || dirty"
+          :disabled="disabled || busy || dirty || conflict"
           @click="
             emit(
               'ask',

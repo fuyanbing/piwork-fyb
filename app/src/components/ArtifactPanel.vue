@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import { X, Download } from "lucide-vue-next";
 import { t } from "../i18n";
 import type { Artifact } from "../api/artifacts";
 import { markdown } from "../composables/markdown";
 import DocumentEditor from "./DocumentEditor.vue";
+const SheetEditor = defineAsyncComponent(
+  () => import("./editors/SheetEditor.vue"),
+);
+const PythonEditor = defineAsyncComponent(
+  () => import("./editors/PythonEditor.vue"),
+);
 defineProps<{ doc: Artifact; readonly: boolean; busy: boolean }>();
 defineEmits<{ close: []; ask: [string] }>();
 </script>
@@ -33,6 +40,8 @@ defineEmits<{ close: []; ask: [string] }>();
         v-if="!doc.streaming"
         :key="doc.id"
         :id="doc.id"
+        :revision="doc.revision"
+        :suggestion-revision="doc.suggestionRevision"
         :readonly="readonly"
         :chat="true"
         :disabled="busy"
@@ -52,6 +61,16 @@ defineEmits<{ close: []; ask: [string] }>();
             'data:image/png;base64,' +
             doc.content.replace(/^data:image\/[^;]+;base64,/, '')
           "
+        />
+        <SheetEditor
+          v-else-if="doc.kind === 'sheet'"
+          :model-value="doc.content"
+          readonly
+        />
+        <PythonEditor
+          v-else-if="doc.kind === 'code'"
+          :model-value="doc.content"
+          readonly
         />
         <pre v-else class="whitespace-pre-wrap">{{ doc.content }}</pre>
       </template>

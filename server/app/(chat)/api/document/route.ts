@@ -10,6 +10,7 @@ import {
 import { ChatbotError } from "@/lib/errors";
 
 const documentSchema = z.object({
+  baseCreatedAt: z.iso.datetime({ offset: true }).optional(),
   content: z.string(),
   isManualEdit: z.boolean().optional(),
   kind: z.enum(["text", "code", "image", "sheet"]),
@@ -65,15 +66,15 @@ export async function POST(request: Request) {
     return new ChatbotError("not_found:document").toResponse();
   }
 
+  let baseCreatedAt: string | undefined;
   let content: string;
   let title: string;
   let kind: ArtifactKind;
   let isManualEdit: boolean | undefined;
 
   try {
-    ({ content, isManualEdit, kind, title } = documentSchema.parse(
-      await request.json()
-    ));
+    ({ baseCreatedAt, content, isManualEdit, kind, title } =
+      documentSchema.parse(await request.json()));
   } catch {
     return new ChatbotError(
       "bad_request:api",
@@ -91,8 +92,14 @@ export async function POST(request: Request) {
     }
   }
 
+  if (isManualEdit && baseCreatedAt && !documents.length) {
+    return new ChatbotError("not_found:document").toResponse();
+  }
   if (isManualEdit && documents.length > 0) {
-    const result = await updateDocumentContent({ content, id });
+    const result = await updateDocumentContent({ baseCreatedAt, content, id });
+    if (result === null) {
+      return Response.json({ error: "version_conflict" }, { status: 409 });
+    }
     return Response.json(result, { status: 200 });
   }
 

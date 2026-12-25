@@ -513,9 +513,11 @@ export async function saveDocument({
 }
 
 export async function updateDocumentContent({
+  baseCreatedAt,
   id,
   content,
 }: {
+  baseCreatedAt?: string;
   id: string;
   content: string;
 }) {
@@ -530,6 +532,11 @@ export async function updateDocumentContent({
     const [latest] = docs;
     if (!latest) {
       throw new ChatbotError("not_found:database", "Document not found");
+    }
+
+    // A delayed autosave must never target a newly generated version.
+    if (baseCreatedAt && latest.createdAt.getTime() !== Date.parse(baseCreatedAt)) {
+      return null;
     }
 
     return await db.transaction(async (tx) => {

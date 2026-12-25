@@ -159,9 +159,12 @@ export const useChatStore = defineStore("chat", {
       const assistant =
         continuation ||
         reactive<ChatMessage>({ role: "assistant", id: "", parts: [] });
-      const receiveArtifact = artifactReader((doc) => {
-        if (!controller.signal.aborted) this.artifact = doc;
-      });
+      const receiveArtifact = artifactReader(
+        (doc) => {
+          if (!controller.signal.aborted) this.artifact = doc;
+        },
+        () => (controller.signal.aborted ? undefined : this.artifact),
+      );
       let cursor: Cursor | undefined;
       const resume = () =>
         fetch(

@@ -31,7 +31,7 @@ Run `pnpm type-check`, `pnpm build:vue` and `pnpm test:vue`. Run server tests fr
 
 ## Document editors
 
-Open an artifact in a chat or use **My documents → New → New note** and choose a document type. The first dialog accepts optional Markdown, CSV, or Python source. After creation the corresponding editor opens. The latest version saves edits after a pause or with Ctrl/Cmd+S. Manual edits update that version. Older versions are read-only.
+Open an artifact in a chat or use **My documents → New → New note** and choose a document type. The first dialog accepts optional Markdown, CSV, or Python source. After creation the corresponding editor opens. The latest version saves edits after a pause or with Ctrl/Cmd+S. Manual edits update that version. Older versions are read-only. When AI edits the open document, the panel reloads the new version and suggestions. If a newer version exists while you have local changes, autosave pauses. Copy the draft before loading the new version. This protects version changes, but simultaneous edits to the same version still use last-write-wins.
 
 - Text uses ProseMirror with the Markdown schema. Apply a highlighted suggestion or use the formatting toolbar. Markdown preview and version differences are available. Rich editing normalizes Markdown and does not preserve every extension outside the schema.
 - Sheets start at 50 rows by 26 columns. Use Tab, Enter, arrows and Shift-click. Copy a selection or paste a tab-separated range. Changes serialize as CSV. This editor does not evaluate formulas or open binary Excel workbooks.
@@ -39,7 +39,7 @@ Open an artifact in a chat or use **My documents → New → New note** and choo
 
 ## Page comparison
 
-Reference tree `main` at `c2d76c07`. The retained Next.js page components and artifact implementations match the reference. The comparison used the same PostgreSQL test data and authenticated account on the Next and Vue clients, except for public login and registration. Chromium screenshots covered Chinese, light mode, 1440 × 900. All 29 page paths and three additional query views resolved to the corresponding destinations. This checks the initial rendered state. It does not certify pixel equality or all interactions.
+Reference tree `main` at `c2d76c07`. The retained Next.js page components and artifact implementations match the reference. The comparison used the same PostgreSQL test data and authenticated account on the Next and Vue clients, except for public login and registration. Chromium screenshots covered Chinese, light mode, 1440 × 900. All 29 page paths and three additional query views resolved to the corresponding destinations. The Vue production build also passed a navigation and overflow check on the same paths at 390 × 844 in English with a dark system theme. This checks the initial rendered state. It does not certify pixel equality or all interactions.
 
 | Page | State checked or change |
 | --- | --- |

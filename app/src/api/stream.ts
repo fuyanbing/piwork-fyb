@@ -82,6 +82,7 @@ export async function consume(
         case "tool-output-available":
           p.output = chunk.output;
           p.state = "output-available";
+          onArtifact(p.type, p.output);
           break;
         case "tool-output-denied":
           p.state = "output-denied";

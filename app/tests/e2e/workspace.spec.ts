@@ -580,3 +580,128 @@ test("role policy tabs update only the selected policy", async ({ page }) => {
       tokenPolicy: { daily: 100, monthly: null, perRun: null, action: "block" },
     });
 });
+
+test("AI edits and suggestions refresh the matching open document without a data-id frame", async ({
+  page,
+}) => {
+  await workspace(page);
+  const id = projectId,
+    createdAt = "2026-01-01T00:00:00Z";
+  const doc = { id, title: "Review", kind: "text" };
+  let change = false,
+    suggest = false;
+  await page.route("*://*/api/messages?*", (route) =>
+    route.fulfill({
+      json: {
+        messages: [
+          {
+            id: "doc",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-createDocument",
+                toolCallId: "create",
+                state: "output-available",
+                output: doc,
+              },
+            ],
+          },
+        ],
+        myRole: "owner",
+        isReadonly: false,
+        participants: [],
+        visibility: "private",
+      },
+    }),
+  );
+  await page.route("*://*/api/document?*", (route) =>
+    route.fulfill({
+      json: [{ ...doc, content: change ? "Updated" : "Original", createdAt }],
+    }),
+  );
+  await page.route("*://*/api/suggestions?*", (route) =>
+    route.fulfill({
+      json: suggest
+        ? [
+            {
+              id: "s",
+              documentCreatedAt: createdAt,
+              originalText: "Updated",
+              suggestedText: "Final",
+              description: "Suggestion",
+              isResolved: false,
+            },
+          ]
+        : [],
+    }),
+  );
+  await page.route("*://*/api/chat", (route) => {
+    const toolName = change ? "requestSuggestions" : "updateDocument";
+    if (change) suggest = true;
+    change = true;
+    const frames = [
+      { type: "start", messageId: toolName },
+      {
+        type: "tool-input-available",
+        toolCallId: toolName,
+        toolName,
+        input: { id },
+      },
+      { type: "tool-output-available", toolCallId: toolName, output: doc },
+    ];
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body:
+        frames.map((f) => "data: " + JSON.stringify(f) + "\n\n").join("") +
+        "data: [DONE]\n\n",
+    });
+  });
+  await page.goto("/chat/" + id);
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page.locator(".ProseMirror")).toHaveText("Original");
+  await page.getByRole("button", { name: "润色文本" }).click();
+  await expect(page.locator(".ProseMirror")).toHaveText("Updated");
+  await page.getByRole("button", { name: "请求建议" }).click();
+  await expect(page.locator(".suggestion-highlight")).toHaveText("Updated");
+  await page.locator(".suggestion-highlight").click();
+  await expect(page.getByText("Suggestion", { exact: true })).toBeVisible();
+});
+
+test("a stale autosave keeps the local draft until the user reloads", async ({
+  page,
+}) => {
+  await documentFixture(page, "text", "Initial");
+  const editor = page.locator(".ProseMirror");
+  await expect(editor).toHaveText("Initial");
+  let saves = 0;
+  await page.route("*://*/api/document?*", (route) => {
+    if (route.request().method() === "POST") {
+      saves++;
+      expect(route.request().postDataJSON().baseCreatedAt).toBe(
+        "2026-01-01T00:00:00Z",
+      );
+      return route.fulfill({
+        status: 409,
+        json: { error: "version_conflict" },
+      });
+    }
+    return route.fulfill({
+      json: [
+        {
+          id: projectId,
+          kind: "text",
+          content: "AI revision",
+          title: "Artifact",
+          createdAt: "2026-01-02T00:00:00Z",
+        },
+      ],
+    });
+  });
+  await editor.fill("Local draft");
+  await expect(page.getByRole("alert")).toContainText("自动保存已暂停");
+  await expect(editor).toHaveText("Local draft");
+  await editor.press("Control+s");
+  await page.getByRole("button", { name: "加载最新版本" }).click();
+  await expect(editor).toHaveText("AI revision");
+  expect(saves).toBe(1);
+});

@@ -7,6 +7,8 @@ export type Artifact = {
   title: string;
   content: string;
   streaming: boolean;
+  revision?: number;
+  suggestionRevision?: number;
 };
 
 export function documentResult(part: MessagePart) {
@@ -36,10 +38,29 @@ export function documentResult(part: MessagePart) {
 }
 
 // The stream sends text increments and complete code, sheet or image snapshots.
-export function artifactReader(show: (doc: Artifact) => void) {
+export function artifactReader(
+  show: (doc: Artifact) => void,
+  opened: () => Artifact | undefined,
+) {
   let kind = "text";
   let current: Artifact | undefined;
   return (type: string, value: unknown) => {
+    // Edits and suggestions may finish without a data-id frame. Only invalidate
+    // the matching open panel, and never reopen a panel the user dismissed.
+    if (
+      type === "tool-updateDocument" ||
+      type === "tool-editDocument" ||
+      type === "tool-requestSuggestions"
+    ) {
+      const result = documentResult({ type, output: value });
+      const doc = opened();
+      if (doc && result?.id === doc.id) {
+        if (type !== "tool-requestSuggestions")
+          doc.revision = (doc.revision ?? 0) + 1;
+        doc.suggestionRevision = (doc.suggestionRevision ?? 0) + 1;
+      }
+      return;
+    }
     if (type === "data-kind" && typeof value === "string") kind = value;
     if (type === "data-id" && typeof value === "string") {
       current = reactive({

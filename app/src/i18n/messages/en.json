@@ -1,5 +1,8 @@
 {
   "editor": {
+    "stale": "This document has a newer version. Your edits were not saved.",
+    "conflict": "AI updated this document. Autosave is paused to protect the new version. Copy your changes before loading the latest version.",
+    "latest": "Load latest version",
     "undo": "Undo",
     "redo": "Redo",
     "paragraph": "Paragraph",
