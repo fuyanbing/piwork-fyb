@@ -12,6 +12,25 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [vue(), tailwindcss()],
+    // Avoid a full Vite reload on the first lazy editor mount.
+    optimizeDeps: {
+      include: [
+        "@codemirror/lang-python",
+        "@codemirror/state",
+        "@codemirror/theme-one-dark",
+        "@codemirror/view",
+        "codemirror",
+        "papaparse",
+        "prosemirror-example-setup",
+        "prosemirror-markdown",
+        "prosemirror-schema-list",
+        "prosemirror-state",
+        "prosemirror-view",
+        "prosemirror-history",
+        "prosemirror-commands",
+        "diff",
+      ],
+    },
     server: {
       port: 5173,
       strictPort: true,

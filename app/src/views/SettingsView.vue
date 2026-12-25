@@ -6,7 +6,16 @@ import { useResource, request } from "../composables/actions";
 import { useSessionStore } from "../stores/session";
 import { t } from "../i18n";
 import AdminShell from "../components/AdminShell.vue";
-import Preferences from "../components/Preferences.vue";
+import Usage from "../components/Usage.vue";
+import {
+  User,
+  Mail,
+  Shield,
+  Building2,
+  Calendar,
+  Pencil,
+} from "lucide-vue-next";
+const editing = ref(false);
 import State from "../components/State.vue";
 type Profile = {
   account: {
@@ -46,6 +55,7 @@ watch(
   () => {
     name.value =
       account.value?.name || account.value?.email.split("@")[0] || "";
+    editing.value = false;
     password.value = next.value = confirmation.value = "";
   },
   { immediate: true },
@@ -103,7 +113,7 @@ function change() {
 </script>
 <template>
   <AdminShell
-    ><section class="mx-auto max-w-[820px]">
+    ><section class="mx-auto max-w-[960px] md:pt-6">
       <h1 class="heading mb-6">
         {{
           t(
@@ -118,65 +128,97 @@ function change() {
       <State :loading="loading" :error="error" @retry="load">
         <template v-if="data.profile && account">
           <template v-if="section === 'profile'">
-            <section class="panel">
-              <h2 class="panel-title">{{ t("profile.account") }}</h2>
-              <div class="row">
-                <img
-                  v-if="account.image"
-                  :src="account.image"
-                  class="size-16 rounded-full object-cover"
-                  alt=""
-                /><span
-                  v-else
-                  class="grid size-16 place-items-center rounded-full bg-muted text-xl"
-                  >{{ name[0]?.toUpperCase() }}</span
+            <div class="flex flex-col items-center gap-2 my-9">
+              <img
+                v-if="account.image"
+                :src="account.image"
+                class="size-20 rounded-full object-cover"
+                alt=""
+              />
+              <span
+                v-else
+                class="grid size-20 place-items-center rounded-full bg-muted text-xl"
+                >{{ name[0]?.toUpperCase() }}</span
+              >
+              <input
+                ref="input"
+                type="file"
+                hidden
+                accept="image/png,image/jpeg,image/webp"
+                @change="avatar()"
+              />
+              <div class="toolbar">
+                <button
+                  class="btn rounded-full!"
+                  :disabled="busy"
+                  @click="input?.click()"
                 >
-                <input
-                  ref="input"
-                  type="file"
-                  hidden
-                  accept="image/png,image/jpeg,image/webp"
-                  @change="avatar()"
-                />
-                <button class="btn" :disabled="busy" @click="input?.click()">
-                  {{ t("profile.uploadAvatar") }}</button><button
-                  v-if="account.image"
-                  class="btn"
-                  @click="avatar(true)"
-                >
+                  {{ t("profile.uploadAvatar") }}
+                </button>
+                <button class="btn" v-if="account.image" @click="avatar(true)">
                   {{ t("profile.resetAvatar") }}
                 </button>
               </div>
-              <form class="row" @submit.prevent="save({ name })">
-                <label class="w-28" for="name">{{ t("profile.name") }}</label
-                ><input
-                  id="name"
-                  class="field flex-1"
-                  maxlength="64"
-                  required
-                  v-model.trim="name"
-                /><button class="btn solid" :disabled="busy || !name">
-                  {{ t("profile.save") }}
+              <strong class="text-xl">{{
+                account.name || account.email.split("@")[0]
+              }}</strong><span class="muted">{{ account.email }}</span>
+            </div>
+            <section class="panel p-5">
+              <h2 class="toolbar font-semibold mb-3 text-base">
+                {{ t("profile.account") }}
+                <button
+                  class="btn rounded-full! ml-auto"
+                  @click="
+                    editing = !editing;
+                    name = account.name || account.email.split('@')[0];
+                  "
+                >
+                  <Pencil />{{ t(editing ? "common.cancel" : "profile.edit") }}
                 </button>
+              </h2>
+              <form class="row px-0!" @submit.prevent="save({ name })">
+                <User :size="17" /><span class="w-28">{{
+                  t("profile.name")
+                }}</span>
+                <template v-if="editing"
+                  ><input
+                    class="field flex-1"
+                    maxlength="64"
+                    required
+                    v-model.trim="name"
+                    :aria-label="t('profile.name')"
+                  /><button class="btn solid" :disabled="busy || !name">
+                    {{ t("profile.save") }}
+                  </button></template
+                >
+                <template v-else>{{ name }}</template>
               </form>
               <div
-                class="row"
-                v-for="(value, key) in {
-                  email: account.email,
-                  role:
+                class="row px-0!"
+                v-for="([icon, key, value], i) in [
+                  [Mail, 'email', account.email],
+                  [
+                    Shield,
+                    'role',
                     account.roles.join(', ') ||
-                    t('profile.roles.' + account.role),
-                  department: account.department || t('profile.unassigned'),
-                  joined: account.createdAt,
-                }"
-                :key="key"
+                      t('profile.roles.' + account.role),
+                  ],
+                  [
+                    Building2,
+                    'department',
+                    account.department || t('profile.unassigned'),
+                  ],
+                  [Calendar, 'joined', account.createdAt],
+                ] as const"
+                :key="i"
               >
-                <span class="w-28">{{ t("profile." + key) }}</span
+                <component :is="icon" :size="17" /><span class="w-28">{{
+                  t("profile." + key)
+                }}</span
                 >{{ value }}
               </div>
             </section>
-            <Preferences
-          /></template>
+          </template>
           <form
             v-else-if="section === 'security'"
             class="panel grid gap-5 p-6"
@@ -188,7 +230,7 @@ function change() {
               }}<input
                 type="password"
                 autocomplete="current-password"
-                class="field"
+                class="field bg-background!"
                 v-model="password"
                 required
             /></label>
@@ -197,7 +239,7 @@ function change() {
               }}<input
                 type="password"
                 autocomplete="new-password"
-                class="field"
+                class="field bg-background!"
                 v-model="next"
                 required
                 minlength="8"
@@ -207,65 +249,19 @@ function change() {
               }}<input
                 type="password"
                 autocomplete="new-password"
-                class="field"
+                class="field bg-background!"
                 v-model="confirmation"
                 required
                 minlength="8"
             /></label>
-            <button class="btn solid justify-self-end" :disabled="busy">
+            <button class="btn solid justify-self-start" :disabled="busy">
               {{ t("common.saveChanges") }}
             </button>
           </form>
-          <template v-else>
-            <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <article
-                v-for="(val, label) in {
-                  [t('profile.total')]: data.profile.stats.total,
-                  [t('profile.succeeded')]: data.profile.stats.succeeded,
-                  [t('usage.totalTokens')]: data.profile.stats.totalTokens,
-                  [t('profile.longest')]:
-                    Math.round(data.profile.stats.longestSeconds / 60) +
-                    ' ' +
-                    t('profile.minutes'),
-                }"
-                class="panel p-4"
-                :key="label"
-              >
-                <p class="muted">{{ label }}</p>
-                <strong class="mt-3 block text-xl">{{
-                  val.toLocaleString()
-                }}</strong>
-              </article>
-            </div>
-            <div class="panel mt-6">
-              <h2 class="panel-title">{{ t("usage.activity") }}</h2>
-              <div class="overflow-auto p-5">
-                <div
-                  class="grid min-w-[620px] grid-flow-col grid-rows-7 gap-[3px]"
-                >
-                  <span
-                    v-for="item in data.profile.activity"
-                    :key="item.date"
-                    :title="item.date + ' · ' + (item.tokens ?? '—')"
-                    class="aspect-square rounded-[2px]"
-                    :style="{
-                      background: item.tokens
-                        ? 'rgba(22,127,85,' +
-                          Math.min(1, 0.25 + Math.log10(1 + item.tokens) / 8) +
-                          ')'
-                        : 'var(--muted)',
-                    }"
-                  />
-                </div>
-              </div>
-              <p class="muted p-4">
-                {{ t("profile.lastActive") }} ·
-                {{ data.profile.stats.lastActive || t("profile.never") }}
-              </p>
-            </div>
-          </template></template
-        ></State
-      >
-    </section></AdminShell
-  >
+          <Usage
+            v-else
+            :stats="data.profile.stats"
+            :activity="data.profile.activity" /></template
+      ></State></section
+  ></AdminShell>
 </template>

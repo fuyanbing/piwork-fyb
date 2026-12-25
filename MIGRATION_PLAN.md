@@ -29,4 +29,51 @@ The one-time migration copies local environment files and moves `.uploads`, `.pi
 
 Run `pnpm type-check`, `pnpm build:vue` and `pnpm test:vue`. Run server tests from the root with `pnpm test:unit` and `pnpm test:runtime`. The runtime suite requires Unix socket access. The provider build test covers parallel publication, existing bundles and corruption. The workflow runs it on Windows and Linux.
 
-Keep the reference UI available for side-by-side checks. Remaining verification includes live provider streaming, multi-user collaboration, desktop handoff, remote sandbox execution, and per-screen visual comparison across languages, themes and viewport sizes. The Vue document editor currently supports Markdown, code and CSV text plus image preview. Rich text editing, interactive spreadsheets and in-browser code execution remain separate parity items.
+## Document editors
+
+Open an artifact in a chat or use **My documents → New → New note** and choose a document type. The first dialog accepts optional Markdown, CSV, or Python source. After creation the corresponding editor opens. The latest version saves edits after a pause or with Ctrl/Cmd+S. Manual edits update that version. Older versions are read-only.
+
+- Text uses ProseMirror with the Markdown schema. Apply a highlighted suggestion or use the formatting toolbar. Markdown preview and version differences are available. Rich editing normalizes Markdown and does not preserve every extension outside the schema.
+- Sheets start at 50 rows by 26 columns. Use Tab, Enter, arrows and Shift-click. Copy a selection or paste a tab-separated range. Changes serialize as CSV. This editor does not evaluate formulas or open binary Excel workbooks.
+- Code uses CodeMirror and executes Python only on explicit request. The app serves Pyodide 0.27.7, WebAssembly and the standard library on demand. Each run starts a new worker in a sandboxed frame without same-origin access. The console supports text, errors and PNG plots. Stop cancels the run. The time limit is 60 seconds. Optional packages, including matplotlib, require access to the versioned jsDelivr Pyodide distribution.
+
+## Page comparison
+
+Reference tree `main` at `c2d76c07`. The retained Next.js page components and artifact implementations match the reference. The comparison used the same PostgreSQL test data and authenticated account on the Next and Vue clients, except for public login and registration. Chromium screenshots covered Chinese, light mode, 1440 × 900. All 29 page paths and three additional query views resolved to the corresponding destinations. This checks the initial rendered state. It does not certify pixel equality or all interactions.
+
+| Page | State checked or change |
+| --- | --- |
+| `/login` | Sign-in form and illustration |
+| `/register` | Registration and return link |
+| `/desktop-login` | Invalid challenge in the shared authentication layout |
+| `/` | Empty composer, recent history and no-model state |
+| `/profile` | Redirect to profile settings |
+| `/settings` | Redirect to profile settings |
+| `/settings/profile` | Avatar, name editing and account details |
+| `/settings/security` | Password form and hints |
+| `/settings/usage` | Five metrics, weekly grid and three display modes |
+| `/documents` | File grid, search, creation menu and limits |
+| `/skills` | Enterprise list, categories and empty state |
+| `/scheduled-tasks` | Quick prompt, empty state and recommendation list |
+| `/projects` | Project list and creation action |
+| `/projects/:id` | Project name in the prompt, chat list and sources |
+| `/projects/:id/chat/:chatId` | Project breadcrumb and composer |
+| `/projects/:id/join` | Verified invite dialog |
+| `/chat/:id` | Empty existing conversation |
+| `/chat/:id/join` | Owner, participation summary, existing member and fork actions |
+| `/admin` | Overview, empty task distribution and activity |
+| `/admin/models` | Installed and available provider cards |
+| `/admin/organization` | Empty department tree |
+| `/admin/organization?view=members` | Counts, member list and pagination |
+| `/admin/organization?view=permissions` | Role list and member, model and quota tabs |
+| `/admin/tools` | MCP empty state |
+| `/admin/tools?view=pi-plugins` | Installed packages, search services tab and catalog loading |
+| `/admin/data` | Planned features, matching the reference placeholder |
+| `/admin/conversations` | Record, filters and pagination |
+| `/admin/token-statistics` | Filters, totals, empty trend and group panels |
+| `/admin/skills` | Installation, filters and empty state |
+| `/admin/sandboxes` | Status filters and empty state |
+| `/admin/sandbox-settings` | Deployment information and resource fields |
+| `/admin/settings` | Preferences and upload limit |
+
+Known visual differences include Element Plus dialogs, spacing and buttons, file cards, skills management, charts and date formatting. The scheduled task quick prompt opens a prefilled conversation for review. Live paid model calls, optional package downloads, simultaneous collaborators, native desktop authorization and remote sandbox execution need separate integration testing. Repeat visual checks for other themes, screen sizes and languages before claiming exact parity.

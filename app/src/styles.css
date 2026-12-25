@@ -161,3 +161,19 @@ svg.lucide {
     font-size: 16px;
   }
 }
+
+.el-overlay.invite-overlay {
+  background: rgb(0 0 0 / 20%);
+}
+.openai-admin .field,
+.openai-admin .panel,
+.openai-chat .page .panel {
+  border-color: var(--hairline);
+}
+.openai-admin .btn {
+  border-radius: 8px;
+}
+html:not(.dark) .openai-chat main:has(.page),
+html:not(.dark) .openai-admin.user-settings {
+  background-color: #fafafa;
+}

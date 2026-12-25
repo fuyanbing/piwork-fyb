@@ -48,7 +48,8 @@ const catalog = useResource<{ skills: Skill[]; categories: string[] }>(
   () => "/api/skills/catalog",
   { skills: [], categories: [] },
 );
-const tab = ref("installed"),
+const enabled = ref("all"),
+  tab = ref("installed"),
   query = ref(""),
   category = ref(""),
   detail = ref<Skill>(),
@@ -68,7 +69,13 @@ const list = computed(() =>
     : catalog.data.value.skills
   ).filter(
     (s) =>
-      (!category.value || s.category === category.value) &&
+      (!category.value ||
+        (s.category ||
+          catalog.data.value.skills.find((row) => row.name === s.name)
+            ?.category) === category.value) &&
+      (tab.value !== "installed" ||
+        enabled.value === "all" ||
+        (s.enabled !== false) === (enabled.value === "enabled")) &&
       [s.name, s.displayName, s.description]
         .join(" ")
         .toLowerCase()
@@ -170,7 +177,7 @@ async function read(entry: Entry) {
   <section :class="admin ? '' : 'page'">
     <header class="toolbar">
       <h1 class="heading flex-1">
-        {{ t(admin ? "adminSidebar.skillManagement" : "appSidebar.skills") }}
+        {{ t(admin ? "adminSidebar.skillManagement" : "skills.skill") }}
       </h1>
       <button v-if="admin" class="btn solid" @click="installing = true">
         <Plus />{{ t("skills.installSkill") }}
@@ -201,11 +208,21 @@ async function read(entry: Entry) {
             v === "installed"
               ? admin
                 ? "skills.enterpriseSkills"
-                : "skills.mySkills"
+                : "skills.enterpriseSkillList"
               : "skills.discoverSkills",
           )
         }}
       </button>
+      <span class="badge" v-if="tab === 'installed'">{{ list.length }}</span>
+      <select
+        class="field max-w-32"
+        v-if="admin && tab === 'installed'"
+        v-model="enabled"
+      >
+        <option value="all">{{ t("skills.all") }}</option>
+        <option value="enabled">{{ t("common.enabled") }}</option>
+        <option value="disabled">{{ t("skills.disabled") }}</option>
+      </select>
       <label class="field ml-auto flex max-w-xs items-center gap-2"
         ><Search :size="16" /><input
           class="w-full outline-none"
@@ -213,11 +230,15 @@ async function read(entry: Entry) {
           :placeholder="t('skills.searchSkills')"
       /></label>
     </nav>
-    <div class="toolbar mb-5" v-if="tab === 'catalog'">
+    <div class="toolbar mb-5" v-if="tab === 'catalog' || !admin">
       <button
         v-for="(item, i) in catalog.data.value.categories"
         :key="item"
-        :class="(i ? category === item : !category) ? 'btn solid' : 'btn'"
+        :class="
+          (i ? category === item : !category)
+            ? 'btn bg-muted! border-transparent!'
+            : 'btn border-transparent!'
+        "
         @click="category = i ? item : ''"
       >
         {{ item }}
@@ -279,10 +300,21 @@ async function read(entry: Entry) {
           </div>
         </article>
       </div>
-      <p class="muted py-24 text-center" v-if="!list.length">
+      <p class="muted panel py-24 text-center" v-if="!list.length">
         {{
-          t(query ? "skills.noMatchingSkills" : "skills.noSkillsInstalledYet")
+          t(
+            query || category
+              ? "skills.noMatchingSkills"
+              : "skills.noEnterpriseSkillsYet",
+          )
         }}
+        <small v-if="!query && !category" class="block mt-2">{{
+          t(
+            admin
+              ? "skills.pickOneFromDiscoverOrUploadAn"
+              : "skills.askAnAdministratorToUploadAndEnable",
+          )
+        }}</small>
       </p>
     </State>
     <ElDialog

@@ -114,7 +114,7 @@ watch(
 );
 </script>
 <template>
-  <div class="openai-admin">
+  <div class="openai-admin" :class="{ 'user-settings': !route.meta.admin }">
     <button
       v-if="mobile"
       class="fixed inset-0 z-30 bg-black/40 md:hidden"
@@ -159,7 +159,7 @@ watch(
           {{ t("adminSidebar.noMatchingSettings") }}
         </p>
       </nav>
-      <div class="py-2"><UserMenu /></div>
+      <div v-if="route.meta.admin" class="py-2"><UserMenu /></div>
     </aside>
     <div class="min-w-0 flex-1 overflow-auto">
       <button
@@ -169,7 +169,7 @@ watch(
       >
         <Menu />
       </button>
-      <main class="mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-8">
+      <main class="mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-8 md:px-10">
         <RouterView v-if="route.meta.admin" /><slot v-else />
       </main>
     </div>

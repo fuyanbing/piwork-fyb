@@ -22,8 +22,7 @@ export const router = createRouter({
       path: "/desktop-login",
       component: () => import("../views/DesktopLoginView.vue"),
     },
-    { path: "/chat/:id/join", component: join },
-    { path: "/projects/:projectId/join", component: join },
+
     { path: "/profile", redirect: "/settings/profile" },
     { path: "/settings", redirect: "/settings/profile" },
     { path: "/settings/:section(profile|security|usage)", component: settings },
@@ -31,6 +30,8 @@ export const router = createRouter({
       path: "/",
       component: () => import("../components/Workspace.vue"),
       children: [
+        { path: "chat/:id/join", component: join },
+        { path: "projects/:projectId/join", component: join },
         { path: "", name: "home", component: chat },
         { path: "chat/:id", name: "chat", component: chat },
         { path: "chat", redirect: "/" },
@@ -93,7 +94,7 @@ export const router = createRouter({
         },
         { path: "upload-settings", redirect: "/admin/settings" },
         { path: "search-settings", redirect: "/admin/tools?view=search" },
-        { path: "data", redirect: "/admin/conversations" },
+        { path: "data", component: () => import("../views/admin/Data.vue") },
       ],
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },

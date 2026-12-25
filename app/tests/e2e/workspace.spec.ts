@@ -375,7 +375,7 @@ test("a generated document opens next to chat and saves an accepted suggestion",
   await expect(panel.locator(".prose")).toContainText("Draft");
   await panel.locator("summary").click();
   await panel.locator("details button").click();
-  await expect(panel.locator("textarea")).toHaveValue("Final");
+  await expect(panel.locator(".ProseMirror")).toHaveText("Final");
   const saving = page.waitForRequest(
     (r) => r.url().includes("/api/document?") && r.method() === "POST",
   );
@@ -384,4 +384,199 @@ test("a generated document opens next to chat and saves an accepted suggestion",
     content: "Final",
     isManualEdit: true,
   });
+});
+async function documentFixture(page: Page, kind: string, initial: string) {
+  await workspace(page);
+  const id = projectId,
+    createdAt = "2026-01-01T00:00:00Z";
+  let content = initial;
+  await page.route("*://*/api/library", (route) =>
+    route.fulfill({
+      json: [
+        {
+          kind: "file",
+          source: "ai",
+          name: "Artifact",
+          id,
+          documentId: id,
+          parentId: null,
+          updatedAt: createdAt,
+        },
+      ],
+    }),
+  );
+  await page.route("*://*/api/suggestions?*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("*://*/api/document?*", (route) => {
+    if (route.request().method() === "POST") {
+      const data = route.request().postDataJSON();
+      expect(data).toMatchObject({ kind, isManualEdit: true });
+      content = data.content;
+    }
+    return route.fulfill({
+      json: [
+        { id, createdAt, kind, content, title: "Artifact" },
+        {
+          id,
+          createdAt: "2025-01-01T00:00:00Z",
+          kind,
+          content: "Old version",
+          title: "Artifact",
+        },
+      ],
+    });
+  });
+  await page.goto("/documents");
+  await page.locator("article button").filter({ hasText: "Artifact" }).click();
+  return () => content;
+}
+test("rich text saves Markdown and exposes read-only history", async ({
+  page,
+}) => {
+  const content = await documentFixture(page, "text", "Hello");
+  const rich = page.locator(".ProseMirror");
+  await rich.click();
+  await rich.press("Control+a");
+  await page.getByTitle("加粗", { exact: true }).click();
+  await expect(rich.locator("strong")).toHaveText("Hello");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(content).toBe("**Hello**");
+  await page.getByTitle("查看更改").click();
+  await expect(page.locator("del,.line-through").first()).toContainText("Old");
+  await page.getByTitle("查看上一版本").click();
+  await expect(page.locator(".el-dialog .prose")).toHaveText("Old version");
+  await expect(rich).toHaveCount(0);
+});
+test("sheet supports quoted CSV, keyboard navigation, paste and undo", async ({
+  page,
+}) => {
+  const content = await documentFixture(page, "sheet", 'a,"b,c"\n1,2');
+  const a = page.getByLabel("A2", { exact: true }),
+    b = page.getByLabel("B2", { exact: true });
+  await expect(page.getByLabel("B1", { exact: true })).toHaveValue("b,c");
+  await a.fill("3");
+  await a.press("Tab");
+  await expect(b).toBeFocused();
+  await b.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "4\t5\n6\t7");
+    el.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: dt }),
+    );
+  });
+  await expect(page.getByLabel("C3", { exact: true })).toHaveValue("7");
+  await page.getByTitle("撤销", { exact: true }).click();
+  await expect(b).toHaveValue("2");
+  await page.getByTitle("重做", { exact: true }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(content).toBe('a,"b,c"\n3,4,5\n,6,7');
+  await b.click();
+  await page.getByLabel("C3", { exact: true }).click({ modifiers: ["Shift"] });
+  await expect(page.locator('td[aria-selected="true"]')).toHaveCount(4);
+  await page.keyboard.press("Delete");
+  await expect(b).toHaveValue("");
+  await page.getByTitle("撤销", { exact: true }).click();
+  await expect(b).toHaveValue("4");
+});
+test("Python runs only on request in an isolated worker and can be stopped", async ({
+  page,
+}) => {
+  await documentFixture(
+    page,
+    "code",
+    "from js import globalThis\nprint(globalThis.location.origin)\nprint(6*7)",
+  );
+  await expect(page.locator(".cm-content")).toBeVisible();
+  const log = page.getByRole("log");
+  await expect(log).toHaveCount(0);
+  await page.getByTitle("执行代码").click();
+  await expect(log).toContainText("42", { timeout: 15000 });
+  await expect(log).toContainText("null");
+  await page.getByTitle("清空控制台").click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("raise ValueError('demo-error')");
+  await page.getByTitle("执行代码").click();
+  await expect(log).toContainText("ValueError: demo-error", { timeout: 10000 });
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("while True: pass");
+  await page.getByTitle("执行代码").click();
+  await page.getByRole("button", { name: "停止", exact: true }).click();
+  await expect(log).toContainText("已停止");
+  await expect(page.locator("iframe[sandbox]")).toHaveCount(0);
+});
+test("invitations verify the token before showing actions and never auto-join", async ({
+  page,
+}) => {
+  await workspace(page);
+  let joins = 0;
+  await page.route("*://*/api/chat/share/join", (route) => {
+    joins++;
+    return route.fulfill({ json: { chatId: projectId } });
+  });
+  await page.route("*://*/api/invitations", (route) => {
+    const { kind, id, token } = route.request().postDataJSON();
+    expect(kind).toBe("chat");
+    expect(id).toBe(projectId);
+    return route.fulfill({
+      json:
+        token === "valid"
+          ? {
+              valid: true,
+              enabled: true,
+              isMember: true,
+              ownerName: "Demo",
+              title: "Shared review",
+              messageCount: 5,
+              participantCount: 2,
+            }
+          : { valid: false },
+    });
+  });
+  await page.goto("/chat/" + projectId + "/join?t=expired");
+  await expect(page.getByRole("dialog")).toContainText("链接已失效");
+  await expect(page.getByText("Shared review")).toHaveCount(0);
+  await page.goto("/chat/" + projectId + "/join?t=valid");
+  await expect(page.getByRole("dialog")).toContainText("Shared review");
+  await page.getByRole("button", { name: "进入对话" }).click();
+  await expect(page).toHaveURL("/chat/" + projectId);
+  expect(joins).toBe(0);
+});
+test("role policy tabs update only the selected policy", async ({ page }) => {
+  await workspace(page);
+  const role = {
+    id: projectId,
+    type: "system",
+    name: "Editors",
+    description: "Review",
+    memberIds: [user.id],
+  };
+  await page.route("*://*/api/admin/roles", (route) =>
+    route.fulfill({ json: { roles: [role], members: [user] } }),
+  );
+  let update: unknown;
+  await page.route("*://*/api/admin/roles/*/policies", (route) => {
+    if (route.request().method() === "PUT")
+      update = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        role: { ...role, modelPolicy: null, tokenPolicy: null },
+        catalog: { models: [] },
+        usage: { daily: 1, monthly: 1, missing: 0 },
+      },
+    });
+  });
+  await page.goto("/admin/organization?view=permissions");
+  await expect(page.locator("main table")).toContainText(user.email);
+  await page.getByRole("button", { name: "Token 额度", exact: true }).click();
+  await page.getByLabel("额度配置").check();
+  await page.getByLabel("每日 Token 额度").fill("100");
+  await page.getByRole("button", { name: "保存更改" }).click();
+  await expect
+    .poll(() => update)
+    .toEqual({
+      tokenPolicy: { daily: 100, monthly: null, perRun: null, action: "block" },
+    });
 });

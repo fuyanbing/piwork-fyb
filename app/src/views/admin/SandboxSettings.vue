@@ -25,15 +25,15 @@ async function save() {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-[960px]">
+  <section class="mx-auto max-w-[840px]">
     <h1 class="heading">{{ tr("title") }}</h1>
     <p class="muted mt-2 mb-7">{{ tr("description") }}</p>
     <State :loading="loading" :error="error" @retry="load">
       <div class="panel">
         <h2 class="panel-title">{{ tr("deployment") }}</h2>
         <div class="row">
-          <strong>{{ data.provider || tr("disabled") }}</strong
-          ><span>{{ tr("routing") }} · {{ data.routing }}</span
+          <strong>{{ data.provider || tr("disabled") }}</strong><span
+            >{{ tr("routing") }} · {{ data.routing }}</span
           ><span
             >{{ tr("proxy") }} ·
             {{
@@ -63,7 +63,7 @@ async function save() {
               {{ tr("defaultPreset") }}
             </button>
           </div>
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-5">
             <label class="label"
               >{{ tr("cpu")
               }}<input
@@ -90,7 +90,7 @@ async function save() {
             >
           </div>
           <p class="muted">{{ tr("safetyNote") }}</p>
-          <button class="btn solid justify-self-end" :disabled="busy">
+          <button class="btn solid justify-self-start" :disabled="busy">
             {{ tr("save") }}
           </button>
         </form>

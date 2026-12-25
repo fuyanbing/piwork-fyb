@@ -216,12 +216,14 @@ async function add(testOnly: boolean) {
     <header class="toolbar">
       <h1 class="heading flex-1">{{ t("modelPlugins.modelProviders") }}</h1>
       <button class="btn" :title="t('dashboard.refresh')" @click="load">
-        <RefreshCw /></button
-      ><button class="btn solid" @click="custom = true">
-        <Plus />{{ t("modelPlugins.customAdd") }}
+        <RefreshCw />
       </button>
     </header>
-    <p class="muted mt-2 mb-8">{{ t("modelPlugins.pageDescription") }}</p>
+    <p class="muted mt-2 mb-3">{{ t("modelPlugins.pageDescription") }}</p>
+    <button class="btn solid mb-6" @click="custom = true">
+      <Plus />{{ t("modelPlugins.customAdd") }}
+    </button>
+
     <State :loading="loading" :error="error" @retry="load">
       <section class="panel rounded-2xl!">
         <h2 class="panel-title py-4">
@@ -592,8 +594,10 @@ async function add(testOnly: boolean) {
         </details>
         <div class="toolbar justify-end">
           <button type="button" class="btn" :disabled="busy" @click="add(true)">
-            {{ t("modelPlugins.customTest") }}</button
-          ><button class="btn solid" :disabled="busy">
+            {{ t("modelPlugins.customTest") }}</button><button
+            class="btn solid"
+            :disabled="busy"
+          >
             {{ t("modelPlugins.saveConfiguration") }}
           </button>
         </div>

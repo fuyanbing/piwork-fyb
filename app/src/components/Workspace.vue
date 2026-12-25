@@ -201,8 +201,7 @@ onUnmounted(() => window.removeEventListener("keydown", keys));
           >
             <RouterLink to="/projects">{{
               t("appSidebar.projects")
-            }}</RouterLink
-            ><button
+            }}</RouterLink><button
               class="icon size-7"
               :title="t('appSidebar.addProject')"
               @click="createProject"
@@ -226,6 +225,9 @@ onUnmounted(() => window.removeEventListener("keydown", keys));
             >
               {{ t("chat.recent") }} <ChevronRight :size="15" />
             </button>
+            <p v-if="!chat.chats.length" class="muted px-3 py-2 text-[13px]">
+              {{ t("chat.yourTaskHistoryWillAppearHere") }}
+            </p>
             <div
               v-for="item in chat.chats"
               :key="item.id"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthLayout from "../components/AuthLayout.vue";
 import { t } from "../i18n";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
@@ -56,39 +57,40 @@ async function connect() {
 </script>
 
 <template>
-  <main class="login-page">
-    <section class="login-card">
-      <img alt="PiWork" src="/piwork-logo.svg" class="size-12" />
-      <h1>
-        {{ t(callback ? "desktopLogin.readyTitle" : "desktopLogin.title") }}
-      </h1>
-      <p class="muted">
-        {{
-          t(
-            !valid
-              ? "desktopLogin.invalid"
-              : callback
-                ? "desktopLogin.readyDescription"
-                : "desktopLogin.description",
-          )
-        }}
-      </p>
-      <p v-if="valid">{{ identity }}</p>
-      <p class="error" v-if="error">{{ error }}</p>
-      <a class="btn" v-if="callback" :href="callback">{{
-        t("desktopLogin.openClient")
-      }}</a
-      ><button v-if="valid" class="btn solid" :disabled="busy" @click="connect">
-        {{
-          t(
-            busy
-              ? "desktopLogin.connecting"
-              : callback
-                ? "desktopLogin.retry"
-                : "desktopLogin.authorize",
-          )
-        }}
-      </button>
-    </section>
-  </main>
+  <AuthLayout
+    ><h1 class="text-[30px] font-semibold tracking-tight">
+      {{ t(callback ? "desktopLogin.readyTitle" : "desktopLogin.title") }}
+    </h1>
+    <p class="mt-3 mb-5 text-base text-[#8490aa]">
+      {{
+        t(
+          !valid
+            ? "desktopLogin.invalid"
+            : callback
+              ? "desktopLogin.readyDescription"
+              : "desktopLogin.description",
+        )
+      }}
+    </p>
+    <p v-if="valid">{{ identity }}</p>
+    <p class="error" v-if="error">{{ error }}</p>
+    <a class="btn" v-if="callback" :href="callback">{{
+      t("desktopLogin.openClient")
+    }}</a><button
+      v-if="valid"
+      class="btn solid mt-4"
+      :disabled="busy"
+      @click="connect"
+    >
+      {{
+        t(
+          busy
+            ? "desktopLogin.connecting"
+            : callback
+              ? "desktopLogin.retry"
+              : "desktopLogin.authorize",
+        )
+      }}
+    </button>
+  </AuthLayout>
 </template>

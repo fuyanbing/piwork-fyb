@@ -46,7 +46,7 @@ function format(v?: number | null) {
 function delta(v: number | null) {
   return v == null ? "—" : (v > 0 ? "+" : "") + v.toFixed(1) + "%";
 }
-const keys = ["departments", "roles", "models"] as const;
+const keys = ["models", "departments", "roles"] as const;
 const chart = computed(() => ({
   legend: { type: "scroll", top: 8 },
   grid: { left: 70, right: 26, top: 56, bottom: 36 },
@@ -64,46 +64,50 @@ const chart = computed(() => ({
 }));
 </script>
 <template>
-  <h1 class="heading">{{ tr("title") }}</h1>
-  <p class="muted mt-2">{{ tr("description") }}</p>
-  <form class="toolbar my-6 items-end!" @submit.prevent="apply">
-    <label class="label"
-      >{{ tr("start")
-      }}<input type="date" class="field" required v-model="filters.start"
-    /></label>
-    <label class="label"
-      >{{ tr("end")
-      }}<input type="date" class="field" required v-model="filters.end"
-    /></label>
-    <label class="label"
-      >{{ tr("organization")
-      }}<select class="field" v-model="filters.department">
-        <option value="all">{{ tr("all") }}</option>
-        <option value="none">{{ tr("unassigned") }}</option>
-        <option v-for="d in data?.departmentOptions" :key="d.id" :value="d.id">
-          {{ d.name }}
-        </option>
-      </select></label
-    >
-    <button class="btn solid">{{ tr("apply") }}</button><span
-      v-if="invalid"
-      class="error"
-      >{{ tr("invalid") }}</span
-    >
-  </form>
+  <header class="toolbar mb-6">
+    <h1 class="heading mr-auto">{{ tr("title") }}</h1>
+    <form class="toolbar items-end!" @submit.prevent="apply">
+      <label class="label"
+        >{{ tr("start")
+        }}<input type="date" class="field" required v-model="filters.start"
+      /></label>
+      <label class="label"
+        >{{ tr("end")
+        }}<input type="date" class="field" required v-model="filters.end"
+      /></label>
+      <label class="label"
+        >{{ tr("organization")
+        }}<select class="field" v-model="filters.department">
+          <option value="all">{{ tr("all") }}</option>
+          <option value="none">{{ tr("unassigned") }}</option>
+          <option
+            v-for="d in data?.departmentOptions"
+            :key="d.id"
+            :value="d.id"
+          >
+            {{ d.name }}
+          </option>
+        </select></label
+      >
+      <button class="btn solid">{{ tr("apply") }}</button><span
+        v-if="invalid"
+        class="error"
+        >{{ tr("invalid") }}</span
+      >
+    </form>
+  </header>
   <State :loading="loading" :error="error" @retry="load"
     ><template v-if="data">
-      <div class="panel grid grid-cols-2 md:grid-cols-4">
+      <div class="grid gap-4 grid-cols-2 md:grid-cols-4">
         <div
           v-for="k in ['tokens', 'users', 'conversations', 'average']"
           :key="k"
-          class="border-r p-5"
+          class="panel p-5"
         >
           <p class="muted">{{ tr(k) }}</p>
           <strong class="my-3 block text-2xl">{{
             format(data.summary[k])
-          }}</strong
-          ><span class="muted"
+          }}</strong><span class="muted"
             >{{ tr("previous") }} {{ delta(data.changes[k]) }}</span
           >
         </div>
@@ -118,15 +122,14 @@ const chart = computed(() => ({
       </p>
       <section class="panel mb-5">
         <h2 class="panel-title">{{ tr("trend") }}</h2>
-        <Chart v-if="data.models.length" class="h-72" :option="chart" />
-        <p class="muted p-14 text-center" v-else>{{ tr("empty") }}</p>
+        <Chart class="h-72" :option="chart" />
       </section>
       <div class="grid gap-4 xl:grid-cols-3">
         <article v-for="k in keys" :key="k" class="panel">
           <h2 class="panel-title">{{ tr(k) }}</h2>
           <div v-for="row in data[k]" :key="row.id" class="row">
-            <span class="min-w-0 flex-1 truncate">{{ row.key }}</span
-            >{{ format(row.tokens)
+            <span class="min-w-0 flex-1 truncate">{{ row.key }}</span>{{
+              format(row.tokens)
             }}<span class="badge">{{ delta(row.change) }}</span>
           </div>
           <p class="muted p-10 text-center" v-if="!data[k].length">

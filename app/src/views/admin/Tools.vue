@@ -5,7 +5,9 @@ import Mcp from "./Mcp.vue";
 const route = useRoute();
 </script>
 <template>
-  <Packages
-    v-if="route.query.view === 'pi-plugins' || route.query.view === 'search'"
-  /><Mcp v-else />
+  <section class="mx-auto max-w-[960px]">
+    <Packages
+      v-if="route.query.view === 'pi-plugins' || route.query.view === 'search'"
+    /><Mcp v-else />
+  </section>
 </template>

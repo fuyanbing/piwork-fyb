@@ -1,18 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import {
-  Plus,
-  Building2,
-  UsersRound,
-  Pencil,
-  Trash2,
-  ShieldCheck,
-} from "lucide-vue-next";
+import { Plus, Building2, UsersRound, Pencil, Trash2 } from "lucide-vue-next";
 import { ElDialog, ElSwitch } from "element-plus";
 import { useSessionStore } from "../../stores/session";
 import { request, confirmAction, useResource } from "../../composables/actions";
 import State from "../../components/State.vue";
+import Pager from "../../components/Pager.vue";
 import RolePolicy from "../../components/RolePolicy.vue";
 import { t } from "../../i18n";
 type Department = {
@@ -57,7 +51,9 @@ const { data, error, loading, load } = useResource<{
 }>(() => api.value, { departments: [], members: [], roles: [] });
 const search = ref(""),
   selected = ref(""),
-  policy = ref(""),
+  roleId = ref(""),
+  page = ref(1),
+  roleTab = ref("members"),
   busy = ref(false);
 const editing = ref(false),
   role = ref<Role>(),
@@ -105,6 +101,29 @@ const members = computed(() =>
 );
 const roles = computed(() =>
   data.value.roles?.filter((r) => matches(search.value, r.name, r.description)),
+);
+const activeRole = computed(
+  () => roles.value?.find((r) => r.id === roleId.value) ?? roles.value?.[0],
+);
+const participants = computed(() =>
+  data.value.members.filter((m) => activeRole.value?.memberIds.includes(m.id)),
+);
+const counts = computed(() => [
+  [t("members.totalMembers"), data.value.members.length],
+  [
+    t("common.enabled"),
+    data.value.members.filter((m) => m.status === "enabled").length,
+  ],
+  [
+    t("skills.disabled"),
+    data.value.members.filter((m) => m.status === "disabled").length,
+  ],
+]);
+watch([search, roleId, view, roleTab], () => (page.value = 1));
+watch(
+  () =>
+    view.value === "roles" ? participants.value.length : members.value.length,
+  (n) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(n / 10)))),
 );
 const departments = computed(() => {
   const list: (Department & { depth: number })[] = [];
@@ -194,7 +213,8 @@ async function remove(row: Department | Member | Role) {
 watch(view, () => {
   search.value = "";
   editing.value = false;
-  policy.value = "";
+  roleId.value = "";
+  roleTab.value = "members";
   role.value = undefined;
   selected.value = "";
 });
@@ -202,6 +222,20 @@ watch(view, () => {
 <template>
   <header class="toolbar">
     <h1 class="heading flex-1">{{ title }}</h1>
+    <input
+      class="field max-w-64"
+      v-model="search"
+      type="search"
+      :placeholder="
+        t(
+          view === 'members'
+            ? 'common.searchNameEmailOrDepartment'
+            : view === 'roles'
+              ? 'admin.searchRoles'
+              : 'organization.searchDepartments',
+        )
+      "
+    />
     <button class="btn solid" @click="show()">
       <Plus />{{
         t(
@@ -220,25 +254,11 @@ watch(view, () => {
         view === "members"
           ? "members.addAndManageTeamMembersAndControl"
           : view === "roles"
-            ? "admin.createAndManageRolesAndAssignMembers"
+            ? "roleWorkspace.description"
             : "organization.manageTheCompanySDepartmentHierarchyAnd",
       )
     }}
   </p>
-  <input
-    class="field mb-5 max-w-sm"
-    v-model="search"
-    type="search"
-    :placeholder="
-      t(
-        view === 'members'
-          ? 'common.searchNameEmailOrDepartment'
-          : view === 'roles'
-            ? 'admin.searchRoles'
-            : 'organization.searchDepartments',
-      )
-    "
-  />
   <State :loading="loading" :error="error" @retry="load">
     <div
       v-if="view === 'organization'"
@@ -265,8 +285,11 @@ watch(view, () => {
       <section class="panel">
         <template v-if="department"
           ><header class="panel-title">
-            <span class="flex-1">{{ department.name }}</span
-            ><button class="icon" @click="show(department)"><Pencil /></button
+            <span class="flex-1">{{ department.name }}</span><button
+              class="icon"
+              @click="show(department)"
+            >
+              <Pencil /></button
             ><button class="icon" @click="remove(department)">
               <Trash2 />
             </button>
@@ -297,111 +320,203 @@ watch(view, () => {
         </p>
       </section>
     </div>
-    <div class="panel overflow-auto!" v-else-if="view === 'members'">
-      <table class="data">
-        <thead>
-          <tr>
-            <th
-              v-for="key in [
-                'members.name',
-                'common.email',
-                'members.department',
-                'members.jobTitle',
-                'members.role',
-                'members.accountStatus',
-                'common.actions',
-              ]"
-              :key="key"
+    <template v-else-if="view === 'members'">
+      <div class="grid grid-cols-3 gap-4 mb-6">
+        <div v-for="[label, count] in counts" :key="label" class="panel p-4">
+          <p class="muted">{{ label }}</p>
+          <strong class="text-2xl">{{ count }}</strong>
+        </div>
+      </div>
+      <div class="panel overflow-auto!">
+        <table class="data">
+          <thead>
+            <tr>
+              <th
+                v-for="key in [
+                  'members.name',
+                  'common.email',
+                  'members.department',
+                  'members.jobTitle',
+                  'members.role',
+                  'members.accountStatus',
+                  'common.actions',
+                ]"
+                :key="key"
+              >
+                {{ t(key) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="m in members.slice(10 * (page - 1), page * 10)"
+              :key="m.id"
             >
-              {{ t(key) }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="m in members" :key="m.id">
-            <td>
-              {{ m.name || m.email.split("@")[0] }}
-              <span v-if="m.userId === session.user?.id" class="badge">{{
-                t("members.currentAccount")
-              }}</span>
-            </td>
-            <td>{{ m.email }}</td>
-            <td>{{ m.departmentName || "—" }}</td>
-            <td>{{ m.title || "—" }}</td>
-            <td>{{ t("profile.roles." + m.role) }}</td>
-            <td>
-              <ElSwitch
-                :disabled="busy || session.user?.id === m.userId"
-                :model-value="m.status === 'enabled'"
-                @change="
-                  (enabled) =>
-                    mutate('PATCH', {
-                      id: m.id,
-                      role: m.role,
-                      title: m.title,
-                      departmentId: m.departmentId,
-                      name: m.name || m.email.split('@')[0],
-                      status: enabled ? 'enabled' : 'disabled',
-                    })
-                "
-              />
-            </td>
-            <td>
-              <div class="flex">
-                <button
-                  class="icon"
-                  :title="t('members.editMember')"
-                  @click="show(m)"
-                >
-                  <Pencil /></button
-                ><button
-                  class="icon"
-                  :disabled="session.user?.id === m.userId"
-                  @click="remove(m)"
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <section class="panel" v-else>
-      <h2 class="panel-title">{{ t("admin.roleList") }}</h2>
-      <div class="row py-5!" v-for="r in roles" :key="r.id">
-        <ShieldCheck :size="22" />
-        <div class="min-w-[140px] flex-1">
-          <strong>{{ r.name }}</strong>
+              <td>
+                {{ m.name || m.email.split("@")[0] }}
+                <span v-if="m.userId === session.user?.id" class="badge">{{
+                  t("members.currentAccount")
+                }}</span>
+              </td>
+              <td>{{ m.email }}</td>
+              <td>{{ m.departmentName || "—" }}</td>
+              <td>{{ m.title || "—" }}</td>
+              <td>{{ t("profile.roles." + m.role) }}</td>
+              <td>
+                <ElSwitch
+                  :disabled="busy || session.user?.id === m.userId"
+                  :model-value="m.status === 'enabled'"
+                  @change="
+                    (enabled) =>
+                      mutate('PATCH', {
+                        id: m.id,
+                        role: m.role,
+                        title: m.title,
+                        departmentId: m.departmentId,
+                        name: m.name || m.email.split('@')[0],
+                        status: enabled ? 'enabled' : 'disabled',
+                      })
+                  "
+                />
+              </td>
+              <td>
+                <div class="flex">
+                  <button
+                    class="icon"
+                    :title="t('members.editMember')"
+                    @click="show(m)"
+                  >
+                    <Pencil /></button
+                  ><button
+                    class="icon"
+                    :disabled="session.user?.id === m.userId"
+                    @click="remove(m)"
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <Pager v-model="page" :total="members.length" :size="10" /></div
+    ></template>
+    <div v-else class="grid gap-5 md:grid-cols-[260px_1fr]">
+      <section class="panel p-2">
+        <button
+          class="item w-full mb-1 py-3! text-left"
+          :class="activeRole?.id === r.id && 'bg-muted'"
+          v-for="r in roles"
+          :key="r.id"
+          @click="roleId = r.id"
+        >
+          <div class="min-w-0 flex-1">
+            <strong>{{ r.name }}</strong>
+            <p class="muted truncate">{{ r.description }}</p>
+          </div>
+          <small>{{
+            t("admin.memberCount", { count: r.memberIds.length })
+          }}</small>
+        </button>
+      </section>
+      <section v-if="activeRole" class="panel p-5 min-h-[500px]">
+        <div class="toolbar">
+          <h2 class="font-semibold text-lg">{{ activeRole.name }}</h2>
           <small class="badge">{{
             t(
-              r.type === "system"
+              activeRole.type === "system"
                 ? "admin.systemRoleType"
                 : "admin.customRoleType",
             )
           }}</small>
-          <p class="muted mt-1">{{ r.description }}</p>
+          <template v-if="activeRole.type !== 'system'">
+            <button
+              class="icon ml-auto"
+              :title="t('profile.edit')"
+              @click="show(activeRole)"
+            >
+              <Pencil />
+            </button>
+            <button
+              class="icon"
+              :title="t('common.delete')"
+              @click="remove(activeRole)"
+            >
+              <Trash2 />
+            </button>
+          </template>
         </div>
-        <button
-          class="btn"
-          @click="
-            memberQuery = '';
-            role = { ...r, memberIds: [...r.memberIds] };
-          "
-        >
-          <UsersRound />{{
-            t("admin.memberCount", { count: r.memberIds.length })
-          }}
-        </button>
-        <button class="btn" @click="policy = r.id">
-          {{ t("roleWorkspace.modelRules") }} · {{ t("roleWorkspace.quota") }}
-        </button>
-        <template v-if="r.type !== 'system'"
-          ><button class="icon" @click="show(r)"><Pencil /></button
-          ><button class="icon" @click="remove(r)"><Trash2 /></button
-        ></template>
-      </div>
-    </section>
+        <p class="muted mt-2">{{ activeRole.description }}</p>
+        <nav class="toolbar border-b mb-5 mt-4">
+          <button
+            class="p-3"
+            :class="
+              roleTab === key
+                ? 'border-b-2 border-foreground font-medium'
+                : 'muted'
+            "
+            v-for="key in ['members', 'models', 'quota']"
+            :key="key"
+            @click="roleTab = key"
+          >
+            {{ t("roleWorkspace." + key) }}
+          </button>
+        </nav>
+        <template v-if="roleTab === 'members'">
+          <div class="toolbar">
+            <h3 class="font-medium mr-auto">{{ t("admin.roleMembers") }}</h3>
+            <button
+              class="btn"
+              @click="
+                memberQuery = '';
+                role = { ...activeRole, memberIds: [...activeRole.memberIds] };
+              "
+            >
+              <Plus />{{ t("admin.manageMembers") }}
+            </button>
+          </div>
+          <p class="muted mb-4">{{ t("roleWorkspace.membersHint") }}</p>
+          <div class="overflow-auto">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>{{ t("members.name") }}</th>
+                  <th>{{ t("profile.email") }}</th>
+                  <th>{{ t("members.department") }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="m in participants.slice(10 * (page - 1), page * 10)"
+                  :key="m.id"
+                >
+                  <td>{{ m.name || m.email.split("@")[0] }}</td>
+                  <td>{{ m.email }}</td>
+                  <td>{{ m.departmentName || t("members.unassigned") }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted p-8 text-center" v-if="!participants.length">
+            {{ t("roleWorkspace.emptyMembers") }}
+          </p>
+          <Pager
+            v-else
+            v-model="page"
+            :total="participants.length"
+            :size="10"
+          />
+        </template>
+        <RolePolicy
+          v-else
+          :key="activeRole.id + roleTab"
+          :id="activeRole.id"
+          :mode="roleTab"
+          @saved="load"
+        />
+      </section>
+    </div>
   </State>
   <ElDialog v-model="editing" :title="action" @closed="form = blank()"
     ><form class="grid gap-4" @submit.prevent="save">
@@ -529,5 +644,4 @@ watch(view, () => {
       </button></template
     >
   </ElDialog>
-  <RolePolicy v-if="policy" :id="policy" @close="policy = ''" @saved="load" />
 </template>

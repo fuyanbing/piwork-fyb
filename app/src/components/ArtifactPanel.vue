@@ -4,8 +4,8 @@ import { t } from "../i18n";
 import type { Artifact } from "../api/artifacts";
 import { markdown } from "../composables/markdown";
 import DocumentEditor from "./DocumentEditor.vue";
-defineProps<{ doc: Artifact; readonly: boolean }>();
-defineEmits<{ close: [] }>();
+defineProps<{ doc: Artifact; readonly: boolean; busy: boolean }>();
+defineEmits<{ close: []; ask: [string] }>();
 </script>
 <template>
   <aside
@@ -34,6 +34,9 @@ defineEmits<{ close: [] }>();
         :key="doc.id"
         :id="doc.id"
         :readonly="readonly"
+        :chat="true"
+        :disabled="busy"
+        @ask="$emit('ask', $event)"
       />
       <template v-else>
         <div

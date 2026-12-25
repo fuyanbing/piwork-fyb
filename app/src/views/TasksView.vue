@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
+import { ArrowUp, PlusCircle } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import {
   Clock3,
@@ -38,6 +40,17 @@ type Run = {
 };
 const api = "/api/scheduled-tasks";
 const { data, loading, error, load } = useResource<Task[]>(() => api, []);
+const quick = ref(""),
+  router = useRouter();
+function plan() {
+  if (quick.value.trim())
+    router.push({
+      path: "/",
+      query: {
+        prompt: t("scheduledTasks.createPrompt", { text: quick.value.trim() }),
+      },
+    });
+}
 const mode = ref("all"),
   editing = ref(""),
   busy = ref(false),
@@ -110,9 +123,9 @@ async function action(task: Task, action: string) {
 }
 </script>
 <template>
-  <section class="page max-w-[980px]">
+  <section class="page max-w-[780px] lg:pt-20!">
     <header class="toolbar">
-      <h1 class="heading flex-1">{{ t("scheduledTasks.title") }}</h1>
+      <h1 class="heading text-3xl! flex-1">{{ t("scheduledTasks.title") }}</h1>
       <button class="icon" :title="t('dashboard.refresh')" @click="load">
         <RotateCw /></button
       ><button class="btn solid" @click="start()">
@@ -120,7 +133,32 @@ async function action(task: Task, action: string) {
       </button>
     </header>
     <p class="muted mb-7 mt-2">{{ t("scheduledTasks.description") }}</p>
-    <div class="toolbar mb-4">
+    <form
+      class="toolbar panel rounded-full! p-3 shadow-sm mb-8"
+      @submit.prevent="plan"
+    >
+      <button
+        type="button"
+        class="icon"
+        @click="start()"
+        :title="t('scheduledTasks.manual')"
+      >
+        <PlusCircle />
+      </button>
+      <input
+        class="flex-1 outline-none text-base"
+        v-model="quick"
+        :placeholder="t('scheduledTasks.scheduleWithAI')"
+      />
+      <button
+        class="icon bg-foreground! text-background! rounded-full!"
+        :title="t('scheduledTasks.schedule')"
+        :disabled="!quick.trim()"
+      >
+        <ArrowUp />
+      </button>
+    </form>
+    <div v-if="data.length" class="toolbar mb-4">
       <h2 class="mr-auto text-base font-medium">
         {{ t("scheduledTasks.myTasks") }}
       </h2>
@@ -135,7 +173,7 @@ async function action(task: Task, action: string) {
       </button>
     </div>
     <State :loading="loading" :error="error" @retry="load">
-      <div class="panel">
+      <div :class="list.length > 0 && 'panel'">
         <div v-for="task in list" :key="task.id" class="row">
           <Clock3 class="text-muted-foreground" :size="19" />
           <button
@@ -196,23 +234,28 @@ async function action(task: Task, action: string) {
         </div>
         <div v-if="!list.length" class="muted py-14 text-center">
           <Clock3 class="mx-auto mb-4" :size="32" />{{
-            t("scheduledTasks.empty")
+            t(
+              mode === "all"
+                ? "scheduledTasks.empty"
+                : "scheduledTasks.noMatches",
+            )
           }}
+          <p class="muted mt-1">{{ t("scheduledTasks.emptyHint") }}</p>
         </div>
       </div></State
     >
     <h2 class="mb-4 mt-10 text-base font-medium">
       {{ t("scheduledTasks.recommendedTasks") }}
     </h2>
-    <div class="grid gap-3 md:grid-cols-3">
+    <div class="grid gap-1">
       <button
         v-for="key in ['news', 'radar', 'inspiration']"
         :key="key"
-        class="panel p-5 text-left hover:bg-muted"
+        class="rounded-xl p-3 text-left hover:bg-muted"
         @click="start(undefined, key)"
       >
         <strong>{{ t("scheduledTasks." + key + "Title") }}</strong>
-        <p class="muted mt-2">
+        <p class="muted mt-1">
           {{ t("scheduledTasks." + key + "Description") }}
         </p>
       </button>

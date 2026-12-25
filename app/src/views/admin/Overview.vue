@@ -184,8 +184,7 @@ const donut = computed(() => ({
           <div class="mt-3 flex flex-wrap items-end justify-between gap-1">
             <strong
               class="text-[26px] leading-none font-medium tracking-tight"
-              >{{ item.value }}</strong
-            ><span
+              >{{ item.value }}</strong><span
               class="text-right text-xs"
               :class="
                 i < 3 &&
@@ -212,7 +211,10 @@ const donut = computed(() => ({
             {{ tr("taskDistribution")
             }}<span class="badge">{{ tr("last30Days") }}</span>
           </h2>
-          <div class="relative">
+          <p class="muted py-24 text-center" v-if="!data.metrics.tasks.total">
+            {{ tr("noData") }}
+          </p>
+          <div class="relative" v-else>
             <Chart :option="donut" />
             <div
               class="pointer-events-none absolute left-[34%] top-1/2 -translate-1/2 text-center"

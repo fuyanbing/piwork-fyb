@@ -15,7 +15,7 @@ import {
   ChevronRight,
   Plus,
 } from "lucide-vue-next";
-import { ElDialog } from "element-plus";
+import { ElDialog, ElPopover } from "element-plus";
 import { t, date } from "../i18n";
 import { fileIcon, type LibraryFile } from "../types/library";
 import { inputName, useResource, request } from "../composables/actions";
@@ -41,7 +41,9 @@ const moving = ref<LibraryFile>(),
   text = ref(""),
   pdf = ref(""),
   progress = ref("");
-const note = ref(false),
+const menu = ref(false),
+  note = ref(false),
+  type = ref("text"),
   name = ref(""),
   content = ref(""),
   busy = ref(false),
@@ -147,7 +149,7 @@ async function save() {
     const id = createId(),
       folder = parent.value;
     await request("/api/document?id=" + id, "POST", {
-      kind: "text",
+      kind: type.value,
       title: name.value,
       content: content.value,
     });
@@ -159,6 +161,7 @@ async function save() {
         await request("/api/library/" + id, "PATCH", { parentId: folder });
     } finally {
       await load();
+      preview.value = data.value.find((item) => item.documentId === id);
     }
   } finally {
     busy.value = false;
@@ -193,18 +196,37 @@ function view() {
 </script>
 <template>
   <section
-    class="page min-h-full"
+    class="page min-h-full max-w-[1180px] lg:pt-8!"
     @dragover.prevent
     @drop.prevent="upload(Array.from($event.dataTransfer?.files || []))"
   >
-    <header class="toolbar mb-2">
-      <h1 class="heading mr-auto">{{ t("documents.title") }}</h1>
-      <button class="btn" @click="rename()">
-        <FolderPlus />{{ t("documents.newFolder") }}
+    <header class="toolbar mb-8">
+      <div class="mr-auto">
+        <h1 class="heading text-3xl!">{{ t("documents.title") }}</h1>
+        <p class="muted mt-2">{{ t("documents.description") }}</p>
+      </div>
+      <button
+        class="icon"
+        :class="grid && 'bg-muted'"
+        :title="t('documents.gridView')"
+        @click="!grid && view()"
+      >
+        <Grid2x2 />
       </button>
-      <button class="btn" @click="note = true">
-        <Plus />{{ t("documents.newNote") }}
+      <button
+        class="icon"
+        :class="!grid && 'bg-muted'"
+        :title="t('documents.listView')"
+        @click="grid && view()"
+      >
+        <List />
       </button>
+      <label class="field flex max-w-60 items-center gap-2 rounded-full!"
+        ><Search :size="16" /><input
+          class="w-full outline-none"
+          :placeholder="t('documents.searchPlaceholder')"
+          v-model.trim="query"
+      /></label>
       <input
         ref="input"
         type="file"
@@ -212,41 +234,51 @@ function view() {
         hidden
         @change="upload(Array.from(input?.files || []))"
       />
-      <button class="btn solid" :disabled="busy" @click="input?.click()">
-        <Upload />{{ t("documents.upload") }}
-      </button>
-    </header>
-    <p class="muted">{{ t("documents.description") }}</p>
-    <p class="muted text-xs mt-2">
-      {{
-        maxSize.maxFileSizeMB
-          ? t("documents.limits", { maxMB: maxSize.maxFileSizeMB })
-          : t("documents.limitsUnavailable")
-      }}
-    </p>
-    <div class="toolbar my-6">
-      <label class="field flex max-w-md items-center gap-2"
-        ><Search :size="16" /><input
-          class="w-full outline-none"
-          :placeholder="t('documents.searchPlaceholder')"
-          v-model.trim="query"
-      /></label>
-      <button
-        class="icon ml-auto"
-        @click="view"
-        :title="t(grid ? 'documents.listView' : 'documents.gridView')"
+      <ElPopover
+        v-model:visible="menu"
+        trigger="click"
+        placement="bottom-end"
+        :width="190"
       >
-        <List v-if="grid" /><Grid2x2 v-else />
-      </button>
-    </div>
+        <template #reference
+          ><button class="btn solid rounded-full!" :disabled="busy">
+            {{ t("documents.new") }}<Plus /></button
+        ></template>
+        <button
+          class="item w-full"
+          @click="
+            menu = false;
+            input?.click();
+          "
+        >
+          <Upload />{{ t("documents.upload") }}
+        </button>
+        <button
+          class="item w-full"
+          @click="
+            menu = false;
+            rename();
+          "
+        >
+          <FolderPlus />{{ t("documents.newFolder") }}
+        </button>
+        <button
+          class="item w-full"
+          @click="
+            menu = false;
+            note = true;
+          "
+        >
+          <FileText />{{ t("documents.newNote") }}
+        </button>
+      </ElPopover>
+    </header>
     <nav class="toolbar mb-5">
       <button
         v-for="key in categories"
         :key="key"
         class="rounded-full px-3 py-1.5"
-        :class="
-          kind === key ? 'bg-foreground text-background' : 'hover:bg-muted'
-        "
+        :class="kind === key ? 'bg-muted font-semibold' : 'hover:bg-muted'"
         @click="kind = key"
       >
         {{ t("documents." + key) }}
@@ -254,9 +286,9 @@ function view() {
     </nav>
     <div class="toolbar mb-4">
       <button @click="openFolder()">
-        {{ t("documents.myFiles") }}</button><template
-        v-for="item in trail"
-        :key="item.id"
+        {{
+          t(parent ? "documents.myFiles" : "documents.recent")
+        }}</button><template v-for="item in trail" :key="item.id"
         ><ChevronRight :size="15" /><button @click="openFolder(item.id)">
           {{ item.name }}
         </button></template
@@ -283,9 +315,14 @@ function view() {
             @click="open(f)"
           >
             <div
-              class="grid shrink-0 place-items-center rounded-xl bg-muted"
+              class="grid shrink-0 place-items-center rounded-xl bg-muted relative"
               :class="grid ? 'h-32' : 'size-10'"
             >
+              <small
+                v-if="grid && f.source === 'ai'"
+                class="absolute right-2 top-2 rounded-full bg-card px-2 py-1 text-xs text-blue-500"
+                >{{ t("documents.aiGenerated") }}</small
+              >
               <Folder
                 v-if="f.kind === 'folder'"
                 class="text-[#699ee8]"
@@ -305,11 +342,7 @@ function view() {
                 :width="grid ? 46 : 24"
                 :src="fileIcon(f.name)"
                 alt=""
-              /><FileText
-                v-else
-                :size="grid ? 40 : 20"
-                class="text-muted-foreground"
-              />
+              /><FileText v-else :size="grid ? 40 : 20" class="text-blue-500" />
             </div>
             <div class="min-w-0 text-left">
               <p class="truncate font-medium">{{ f.name }}</p>
@@ -359,6 +392,13 @@ function view() {
         }}
         <p class="mt-2">{{ t("documents.dropHint") }}</p>
       </div>
+      <p class="muted text-xs mt-2">
+        {{
+          maxSize.maxFileSizeMB
+            ? t("documents.limits", { maxMB: maxSize.maxFileSizeMB })
+            : t("documents.limitsUnavailable")
+        }}
+      </p>
     </State>
     <ElDialog
       :model-value="!!moving"
@@ -379,7 +419,8 @@ function view() {
       :model-value="!!preview"
       @close="preview = undefined"
       :title="preview?.name"
-      width="780"
+      width="min(1000px,94vw)"
+      top="6vh"
     >
       <template v-if="preview"
         ><DocumentEditor
@@ -413,11 +454,14 @@ function view() {
           v-model.trim="name"
           required
           :placeholder="t('documents.name')"
-        /><textarea
+        /><select class="field" v-model="type" :aria-label="t('editor.kind')">
+          <option value="text">{{ t("editor.text") }}</option>
+          <option value="sheet">{{ t("editor.sheet") }}</option>
+          <option value="code">{{ t("editor.python") }}</option></select
+        ><textarea
           class="field"
           rows="10"
           v-model="content"
-          required
           :placeholder="t('documents.content')"
         /><button class="btn solid" :disabled="busy">
           {{ t("documents.save") }}

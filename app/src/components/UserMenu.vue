@@ -21,7 +21,9 @@ const session = useSessionStore(),
   chat = useChatStore(),
   projects = useProjects();
 const user = computed(() => session.profile || session.user);
-const name = computed(() => user.value?.name || user.value?.email || "");
+const name = computed(
+  () => user.value?.name || user.value?.email?.split("@")[0] || "",
+);
 const open = ref(false);
 async function signOut() {
   await session.signOut();

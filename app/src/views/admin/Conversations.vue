@@ -80,7 +80,7 @@ if (typeof route.query.id === "string")
   <p class="muted mt-2 mb-6">{{ tr("description") }}</p>
   <div class="toolbar mb-4">
     <input
-      class="field max-w-[320px]"
+      class="field min-w-48! flex-1"
       v-model.trim="search"
       maxlength="200"
       :placeholder="tr('search')"
@@ -109,14 +109,14 @@ if (typeof route.query.id === "string")
         {{ tr("status." + v) }}
       </option>
     </select>
-    <select class="field max-w-40" v-model="filters.project">
+    <select class="field max-w-36" v-model="filters.project">
       <option value="all">{{ tr("allProjects") }}</option>
       <option value="none">{{ tr("noProject") }}</option>
       <option v-for="v in data.projects" :key="v.id" :value="v.id">
         {{ v.name }}
       </option>
     </select>
-    <select class="field max-w-40" v-model="filters.model">
+    <select class="field max-w-36" v-model="filters.model">
       <option value="all">{{ tr("allModels") }}</option>
       <option v-for="v in data.models" :key="v.key" :value="v.key">
         {{ v.name }}

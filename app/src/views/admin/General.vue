@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { request, useResource } from "../../composables/actions";
 import { t } from "../../i18n";
@@ -9,7 +9,9 @@ const path = "/api/admin/upload-settings";
 const { data, error, loading, load } = useResource(() => path, {
   maxFileSizeMB: 100,
 });
-const busy = ref(false);
+const busy = ref(false),
+  savedLimit = ref<number>();
+watch(data, (d) => (savedLimit.value = d.maxFileSizeMB));
 async function save() {
   busy.value = true;
   try {
@@ -22,7 +24,7 @@ async function save() {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-[960px]">
+  <section class="mx-auto max-w-[840px]">
     <h1 class="heading">{{ t("settings.generalSettings") }}</h1>
     <p class="muted mt-2">
       {{ t("settings.configureThePlatformSCoreExperience") }}
@@ -46,7 +48,10 @@ async function save() {
             type="number"
             required
           />
-          MB<button class="btn solid" :disabled="busy">
+          MB<button
+            class="btn solid"
+            :disabled="busy || savedLimit === data.maxFileSizeMB"
+          >
             {{ t("settings.uploads.save") }}
           </button>
         </form>

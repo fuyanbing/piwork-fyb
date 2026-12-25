@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute } from "vue-router";
 import { ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { Package, Trash2, Upload, Search } from "lucide-vue-next";
@@ -20,6 +21,12 @@ const api = "/api/admin/pi-packages";
 const { data, loading, error, load } = useResource<{ packages: PackageInfo[] }>(
   () => api,
   { packages: [] },
+);
+const route = useRoute(),
+  builtin = ref(route.query.view === "search");
+watch(
+  () => route.query.view,
+  (v) => (builtin.value = v === "search"),
 );
 const query = ref(""),
   source = ref(""),
@@ -120,73 +127,102 @@ async function upload() {
       hidden
       ref="file"
       @change="upload"
-    /><button class="btn" :disabled="busy" @click="file?.click()">
+    /><button
+      v-if="builtin"
+      class="btn"
+      :disabled="busy"
+      @click="file?.click()"
+    >
       <Upload />{{ tr("uploadSearch") }}
     </button>
   </header>
   <p class="muted mt-2 mb-6">{{ t("admin.piPluginsDescription") }}</p>
-  <SearchServices :key="revision" />
-  <State :loading="loading" :error="error" @retry="load"
-    ><section class="panel my-5">
-      <h2 class="panel-title">{{ tr("installedTitle") }}</h2>
-      <div v-for="p in data.packages" :key="p.id" class="row">
-        <Package :size="18" /><strong class="mr-auto">{{ p.name }}</strong
-        ><span>{{ p.version }}</span
-        ><small class="badge" v-if="p.system">{{ tr("badgeSystem") }}</small
-        ><button class="icon" v-else :disabled="busy" @click="remove(p)">
-          <Trash2 />
-        </button>
-      </div>
-      <p v-if="!data.packages.length" class="muted p-8 text-center">
-        {{ tr("installedEmptyTitle") }}
-      </p>
-    </section></State
-  >
-  <section class="panel p-5">
-    <h2 class="text-base font-semibold">{{ tr("discoverTitle") }}</h2>
-    <p class="muted my-3">{{ tr("extensionSecurityNote") }}</p>
-    <form class="mb-4 flex gap-3" @submit.prevent="install(source)">
-      <input
-        class="field"
-        v-model.trim="source"
-        :placeholder="tr('installSourcePlaceholder')"
-        required
-      /><button class="btn solid" :disabled="busy">
-        {{ tr("installFromSource") }}
-      </button>
-    </form>
-    <label class="field mb-4 flex max-w-sm items-center gap-2"
-      ><Search :size="15" /><input
-        class="w-full outline-none"
-        v-model="query"
-        :placeholder="tr('searchPlaceholder')"
-    /></label>
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <article
-        class="panel flex flex-col gap-3 p-4"
-        v-for="p in catalog"
-        :key="p.name"
-      >
-        <strong class="truncate">{{ p.name }}</strong>
-        <p class="muted line-clamp-3 flex-1">{{ p.description }}</p>
-        <button
-          class="btn"
-          :disabled="busy || data.packages.some((row) => row.name === p.name)"
-          @click="install('npm:' + p.name + (p.version ? '@' + p.version : ''))"
-        >
-          {{ tr("install") }}
-        </button>
-      </article>
-    </div>
-    <p v-if="finding" class="muted p-5">{{ tr("catalogLoading") }}</p>
-    <button v-else-if="catalogError" class="btn" @click="search()">
-      {{ tr("retryCatalog") }}</button
-    ><button
-      v-else-if="catalog.length && total > catalog.length"
-      class="btn mt-5"
-      @click="search(true)"
+  <p class="panel p-3 mb-5 muted">{{ tr("extensionSecurityNote") }}</p>
+  <nav class="toolbar mb-5 border-b">
+    <button
+      v-for="system in [false, true]"
+      :key="String(system)"
+      class="p-3"
+      :class="builtin === system ? 'border-b-2 border-foreground' : 'muted'"
+      @click="builtin = system"
     >
-      {{ tr("loadMore") }}
+      {{ tr(system ? "searchBadge" : "all") }}
     </button>
-  </section>
+  </nav>
+  <SearchServices v-if="builtin" :key="revision" />
+  <template v-else>
+    <State :loading="loading" :error="error" @retry="load"
+      ><section class="panel my-5">
+        <h2 class="panel-title">{{ tr("installedTitle") }}</h2>
+        <div
+          v-for="p in data.packages.filter((pkg) => !pkg.system)"
+          :key="p.id"
+          class="row"
+        >
+          <Package :size="18" /><strong class="mr-auto">{{ p.name }}</strong
+          ><span>{{ p.version }}</span
+          ><button class="icon" :disabled="busy" @click="remove(p)">
+            <Trash2 />
+          </button>
+        </div>
+        <p
+          v-if="!data.packages.some((pkg) => !pkg.system)"
+          class="muted p-16 text-center"
+        >
+          {{ tr("installedEmptyTitle")
+          }}<small class="block mt-2">{{
+            tr("installedEmptyDescription")
+          }}</small>
+        </p>
+      </section></State
+    >
+    <section class="panel p-5">
+      <h2 class="text-base font-semibold">{{ tr("discoverTitle") }}</h2>
+      <p class="muted my-3">{{ tr("discoverDescription") }}</p>
+      <form class="mb-4 flex gap-3" @submit.prevent="install(source)">
+        <input
+          class="field"
+          v-model.trim="source"
+          :placeholder="tr('installSourcePlaceholder')"
+          required
+        /><button class="btn solid" :disabled="busy">
+          {{ tr("installFromSource") }}
+        </button>
+      </form>
+      <label class="field mb-4 flex max-w-sm items-center gap-2"
+        ><Search :size="15" /><input
+          class="w-full outline-none"
+          v-model="query"
+          :placeholder="tr('searchPlaceholder')"
+      /></label>
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <article
+          class="panel flex flex-col gap-3 p-4"
+          v-for="p in catalog"
+          :key="p.name"
+        >
+          <strong class="truncate">{{ p.name }}</strong>
+          <p class="muted line-clamp-3 flex-1">{{ p.description }}</p>
+          <button
+            class="btn"
+            :disabled="busy || data.packages.some((row) => row.name === p.name)"
+            @click="
+              install('npm:' + p.name + (p.version ? '@' + p.version : ''))
+            "
+          >
+            {{ tr("install") }}
+          </button>
+        </article>
+      </div>
+      <p v-if="finding" class="muted p-5">{{ tr("catalogLoading") }}</p>
+      <button v-else-if="catalogError" class="btn" @click="search()">
+        {{ tr("retryCatalog") }}</button><button
+        v-else-if="catalog.length && total > catalog.length"
+        class="btn mt-5"
+        @click="search(true)"
+      >
+        {{ tr("loadMore") }}
+      </button>
+    </section></template
+  >
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { ElDialog } from "element-plus";
+
 import { useResource, request } from "../composables/actions";
 import { t } from "../i18n";
 import State from "./State.vue";
@@ -20,8 +20,8 @@ type Policy = {
   role: { name: string; modelPolicy: Models | null; tokenPolicy: Quota | null };
   usage: { daily: number; monthly: number; missing: number };
 };
-const props = defineProps<{ id: string }>(),
-  emit = defineEmits<{ close: []; saved: [] }>();
+const props = defineProps<{ id: string; mode: string }>(),
+  emit = defineEmits<{ saved: [] }>();
 const api = "/api/admin/roles/" + props.id + "/policies";
 const { data, loading, error, load } = useResource<Policy | null>(
   () => api,
@@ -50,7 +50,7 @@ watch(data, (v) => {
   if (v.role.tokenPolicy) quota.value = v.role.tokenPolicy;
 });
 watch(
-  () => models.value.enabledModelIds,
+  () => [...models.value.enabledModelIds],
   (ids) => {
     if (!ids.includes(models.value.defaultModelId || ""))
       models.value.defaultModelId = ids[0] || null;
@@ -60,29 +60,26 @@ async function save() {
   busy.value = true;
   try {
     for (const key of limits) if (!quota.value[key]) quota.value[key] = null;
-    await request(api, "PUT", {
-      modelPolicy: configured.value ? models.value : null,
-      tokenPolicy: limited.value ? quota.value : null,
-    });
+    await request(
+      api,
+      "PUT",
+      props.mode === "models"
+        ? { modelPolicy: configured.value ? models.value : null }
+        : { tokenPolicy: limited.value ? quota.value : null },
+    );
     emit("saved");
-    emit("close");
   } finally {
     busy.value = false;
   }
 }
 </script>
 <template>
-  <ElDialog
-    :model-value="true"
-    :title="data?.role.name"
-    @close="emit('close')"
-    width="680"
-  >
-    <State :loading="loading" :error="error" @retry="load">
-      <form v-if="data" class="grid gap-4" @submit.prevent="save">
+  <State :loading="loading" :error="error" @retry="load">
+    <form v-if="data" class="grid gap-4" @submit.prevent="save">
+      <template v-if="mode === 'models'">
         <label class="toolbar font-semibold"
           ><input type="checkbox" v-model="configured" />{{
-            t("roleWorkspace.modelRules")
+            t("roleWorkspace.models")
           }}</label
         >
         <p class="muted">{{ t("roleWorkspace.modelsHint") }}</p>
@@ -115,6 +112,9 @@ async function save() {
             </p>
           </div>
         </template>
+        <p class="muted">{{ t("roleWorkspace.modelRules") }}</p></template
+      >
+      <template v-else>
         <label class="toolbar font-semibold"
           ><input type="checkbox" v-model="limited" />{{
             t("roleWorkspace.quotaConfig")
@@ -139,10 +139,11 @@ async function save() {
             <option value="warn">{{ t("roleWorkspace.warn") }}</option>
           </select></template
         >
-        <button class="btn solid justify-self-end" :disabled="busy">
-          {{ t("common.saveChanges") }}
-        </button>
-      </form></State
-    ></ElDialog
+        <p class="muted">{{ t("roleWorkspace.quotaRules") }}</p></template
+      >
+      <button class="btn solid justify-self-end" :disabled="busy">
+        {{ t("common.saveChanges") }}
+      </button>
+    </form></State
   >
 </template>

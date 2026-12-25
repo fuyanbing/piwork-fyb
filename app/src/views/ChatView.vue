@@ -66,9 +66,7 @@ const activeProject = computed(() =>
 );
 const empty = computed(() => !chat.messages.length && !chat.loadingMessages);
 const title = computed(
-  () =>
-    chat.chats.find((c) => c.id === chat.chatId)?.title ||
-    activeProject.value?.name,
+  () => chat.chats.find((c) => c.id === chat.chatId)?.title,
 );
 watch(
   () => chat.selectedModelId,
@@ -384,15 +382,18 @@ async function fork() {
     @drop.prevent="add(Array.from($event.dataTransfer?.files || []))"
   >
     <div class="relative flex min-w-0 flex-1 flex-col">
-      <header v-if="!empty" class="flex min-h-14 items-center gap-3 px-5">
+      <header
+        v-if="!empty || route.params.projectId"
+        class="flex min-h-14 items-center gap-3 px-5"
+      >
         <RouterLink
           v-if="route.params.projectId"
           :to="'/projects/' + route.params.projectId"
-          class="icon"
-          ><Folder
-        /></RouterLink>
+          class="flex items-center gap-2"
+          ><Folder :size="16" />{{ activeProject?.name }} /</RouterLink
+        >
         <span class="max-w-[55%] truncate text-[15px] text-muted-foreground">{{
-          title
+          title || t("chat.newChat")
         }}</span>
         <div
           class="ml-auto flex -space-x-1"
@@ -450,7 +451,7 @@ async function fork() {
         class="mx-auto flex w-full max-w-[832px] flex-col items-center gap-2 px-4 pb-6 md:px-8"
         :class="
           empty &&
-          'absolute left-1/2 top-[30%] -translate-x-1/2 max-md:top-[20%] max-h-[75%]'
+          'absolute left-1/2 top-[35%] -translate-x-1/2 max-md:top-[30%] max-h-[75%]'
         "
       >
         <button
@@ -461,15 +462,6 @@ async function fork() {
         >
           <ArrowDown />
         </button>
-        <div
-          v-if="empty && !chat.isReadonly"
-          class="mb-3 flex flex-col items-center gap-3.5"
-        >
-          <img class="size-11 opacity-50" alt="" src="/piwork-logo.svg" />
-          <h1 class="text-center text-[22px]">
-            {{ t("chat.confirmWhatShouldWeWorkOn") }}
-          </h1>
-        </div>
         <div class="error" role="alert" v-if="chat.error">
           {{ chat.error
           }}<button class="icon" @click="chat.error = ''"><X /></button>
@@ -778,6 +770,13 @@ async function fork() {
       v-if="chat.artifact"
       :doc="chat.artifact"
       :readonly="chat.isReadonly"
+      :busy="
+        disabled || chat.isBusy || !!draft || !!files.length || !!selectedSkill
+      "
+      @ask="
+        draft = $event;
+        send();
+      "
       @close="chat.artifact = undefined"
     />
     <aside

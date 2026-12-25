@@ -163,7 +163,7 @@ async function remove(row: Source | Row) {
 }
 </script>
 <template>
-  <div class="page max-w-[900px]">
+  <div class="page max-w-[780px] lg:pt-20!">
     <State
       :loading="projects.loading"
       :error="projects.error"
@@ -171,8 +171,10 @@ async function remove(row: Source | Row) {
     >
       <template v-if="!id">
         <header class="toolbar mb-8">
-          <h1 class="heading flex-1">{{ t("projects.listTitle") }}</h1>
-          <button class="btn solid" @click="create">
+          <h1 class="heading text-3xl! flex-1">
+            {{ t("projects.listTitle") }}
+          </h1>
+          <button class="btn rounded-full" @click="create">
             <Plus />{{ t("projects.createTitle") }}
           </button>
         </header>
@@ -180,14 +182,17 @@ async function remove(row: Source | Row) {
           v-for="p in projects.list"
           :key="p.id"
           :to="'/projects/' + p.id"
-          class="row py-5! hover:bg-muted"
-          ><Folder :size="19" /><span class="flex-1 truncate font-medium">{{
-            p.name
-          }}</span
+          class="row py-4! hover:bg-muted"
+          ><Folder :size="19" /><span class="flex-1 truncate font-medium"
+            >{{ p.name
+            }}<small class="block muted mt-1">{{
+              t("projects.updatedAtLabel", {
+                date: new Date(p.updatedAt).toLocaleDateString(),
+              })
+            }}</small></span
           ><span v-if="!p.isOwner" class="badge">{{
             t("projects.sharedBadge")
-          }}</span
-          ><small>{{ date(p.updatedAt) }}</small></RouterLink
+          }}</span></RouterLink
         >
         <div v-if="!projects.list.length" class="muted py-24 text-center">
           <Folder class="mx-auto mb-5" :size="34" />{{
@@ -198,7 +203,9 @@ async function remove(row: Source | Row) {
       <template v-else-if="project">
         <header class="toolbar mb-7">
           <Folder />
-          <h1 class="heading min-w-0 flex-1 truncate">{{ project.name }}</h1>
+          <h1 class="heading text-3xl! min-w-0 flex-1 truncate">
+            {{ project.name }}
+          </h1>
           <template v-if="owner"
             ><button
               class="icon"
@@ -226,11 +233,17 @@ async function remove(row: Source | Row) {
           class="openai-composer openai-composer--empty mb-9"
           @submit.prevent="start"
         >
-          <div data-slot="input-group" class="flex flex-col border p-5">
+          <div
+            data-slot="input-group"
+            class="flex items-center gap-2 border rounded-full! p-2 px-4"
+          >
             <textarea
+              rows="1"
               class="flex-1 resize-none text-base outline-none"
               v-model="prompt"
-              :placeholder="t('projects.inputPlaceholder')"
+              :placeholder="
+                t('projects.inputPlaceholder', { name: project.name })
+              "
               @keydown.enter.exact="
                 (e) => {
                   if (!e.isComposing) {
@@ -241,7 +254,7 @@ async function remove(row: Source | Row) {
               "
             />
             <button
-              class="icon self-end rounded-full bg-primary text-white hover:bg-primary"
+              class="icon rounded-full! bg-foreground! text-background!"
               :title="t('projects.startChatAction')"
               :disabled="busy || !prompt.trim()"
             >
@@ -255,8 +268,7 @@ async function remove(row: Source | Row) {
             :class="tab === 'chats' && 'bg-muted!'"
             @click="tab = 'chats'"
           >
-            {{ t("projects.chatsTab") }}</button
-          ><button
+            {{ t("projects.chatsTab") }}</button><button
             class="btn border-none"
             :class="tab === 'sources' && 'bg-muted!'"
             @click="tab = 'sources'"

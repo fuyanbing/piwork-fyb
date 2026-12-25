@@ -65,7 +65,7 @@ async function action(s: Instance, action: string) {
 </script>
 <template>
   <header class="toolbar">
-    <h1 class="heading mr-auto">{{ t("admin.sandboxManagementTitle") }}</h1>
+    <h1 class="heading mr-auto">{{ t("sandboxes.title") }}</h1>
     <button class="btn" @click="load">
       <RefreshCw />{{ t("sandboxes.refresh") }}
     </button>
@@ -73,22 +73,26 @@ async function action(s: Instance, action: string) {
   <p class="muted mt-2">{{ t("admin.sandboxManagementDescription") }}</p>
   <div class="toolbar my-5">
     <input
-      class="field max-w-sm"
+      class="field flex-1 min-w-48!"
       v-model.trim="query"
       :placeholder="t('sandboxes.searchPlaceholder')"
-    /><select class="field max-w-40" v-model="filter">
-      <option
+    />
+    <div class="toolbar">
+      <button
+        class="btn border-0!"
+        :class="filter === i && 'bg-muted!'"
+        @click="filter = i"
         v-for="i in ['all', 'active', 'error', 'destroyed']"
         :key="i"
         :value="i"
       >
         {{ t("sandboxes.filter" + i[0].toUpperCase() + i.slice(1)) }}
-      </option>
-    </select>
+      </button>
+    </div>
   </div>
   <State :loading="loading" :error="error" @retry="load">
     <div class="panel overflow-auto!">
-      <table class="data">
+      <table v-if="data.instances.length" class="data">
         <thead>
           <tr>
             <th
@@ -138,10 +142,18 @@ async function action(s: Instance, action: string) {
           </tr>
         </tbody>
       </table>
-      <p class="muted py-12 text-center" v-if="!data.instances.length">
-        {{ t("sandboxes.emptyTitle") }}
+      <p class="muted py-24 text-center" v-if="!data.instances.length">
+        {{ t("sandboxes.emptyTitle")
+        }}<small class="block mt-2">{{
+          t("sandboxes.emptyDescription")
+        }}</small>
       </p>
-      <Pager v-model="page" :total="data.total" :size="10" /></div
+      <Pager
+        v-if="data.total"
+        v-model="page"
+        :total="data.total"
+        :size="10"
+      /></div
   ></State>
   <ElDialog
     :model-value="!!detail"
@@ -161,8 +173,7 @@ async function action(s: Instance, action: string) {
         }"
         :key="key"
       >
-        <strong>{{ t("sandboxes." + key) }}</strong
-        >{{ value || "—" }}
+        <strong>{{ t("sandboxes." + key) }}</strong>{{ value || "—" }}
       </div>
       <RouterLink
         v-if="detail.chatId"
