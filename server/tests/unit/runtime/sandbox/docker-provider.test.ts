@@ -17,9 +17,10 @@ import {
   SandboxUnavailableError,
 } from "@/lib/runtime/sandbox";
 import { DockerSandboxProvider } from "@/lib/runtime/sandbox/docker/provider";
+import { bindMountTestProvider } from "../../../support/sandbox/docker-provider";
 
 const enabled = process.env.PIWORK_SANDBOX_DOCKER_TESTS !== "0";
-const provider = new DockerSandboxProvider();
+const provider = bindMountTestProvider();
 const dockerReady =
   enabled && process.env.PIWORK_SANDBOX_DOCKER_TESTS !== "1"
     ? await provider.healthy()
@@ -256,9 +257,9 @@ suite("DockerSandboxProvider contract", async (t) => {
   });
 
   await t.test("ephemeral workspace：匿名卷私有可写（不共享）", async () => {
-    const handle = await provider.acquire(
-      await makeSpec({ workspaceVolume: { source: "" } })
-    );
+    // Pass the empty source directly. makeSpec creates a bind mount.
+    const ephemeral = new DockerSandboxProvider();
+    const handle = await ephemeral.acquire(spec());
     try {
       const channel = await handle.startProcess({
         argv: ["touch", "/workspace/private.txt"],
@@ -267,7 +268,7 @@ suite("DockerSandboxProvider contract", async (t) => {
       const readBack = await handle.readFile("private.txt");
       assert.equal(readBack.byteLength, 0);
     } finally {
-      await provider.release(handle, "kill");
+      await ephemeral.release(handle, "kill");
     }
   });
 });

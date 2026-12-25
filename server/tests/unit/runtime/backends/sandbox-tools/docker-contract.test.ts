@@ -16,11 +16,11 @@ import type {
   RuntimeEvent,
   RuntimeSpec,
 } from "../../../../../lib/runtime/protocol";
-import { DockerSandboxProvider } from "../../../../../lib/runtime/sandbox/docker/provider";
 import { LazySandbox } from "../../../../../lib/runtime/sandbox/lazy";
+import { bindMountTestProvider } from "../../../../support/sandbox/docker-provider";
 import { makeLazySandboxFixture } from "../../../../support/sandbox/lazy-provider";
 
-const provider = new DockerSandboxProvider();
+const provider = bindMountTestProvider();
 const enabled = process.env.PIWORK_SANDBOX_DOCKER_TESTS !== "0";
 const ready =
   enabled &&
