@@ -134,15 +134,22 @@ export async function buildPluginArtifact(
       await rename(artifactDir, publishedDir);
     } catch (error) {
       if (
-        !["EEXIST", "ENOTEMPTY"].includes(
+        !["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(
           (error as NodeJS.ErrnoException).code ?? ""
         )
       ) {
         throw error;
       }
-      const existingHash = createHash("sha256")
-        .update(readFileSync(join(publishedDir, "dist", "index.js")))
-        .digest("hex");
+      // Windows may report EPERM/EACCES when the destination already exists.
+      // Only reuse a published artifact if its bundle matches exactly.
+      let existingHash: string;
+      try {
+        existingHash = createHash("sha256")
+          .update(readFileSync(join(publishedDir, "dist", "index.js")))
+          .digest("hex");
+      } catch {
+        throw error;
+      }
       if (existingHash !== buildHash) {
         throw error;
       }
