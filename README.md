@@ -6,7 +6,7 @@
 
 # piwork
 
-**An enterprise AI agent platform built on the [Pi Agent](https://github.com/earendil-works/pi) SDK — chat, skills, sandboxed execution, and organization management in a single Next.js app.**
+**基于 [Pi Agent](https://github.com/earendil-works/pi) SDK 的企业智能体平台 —— 聊天、Skill、沙箱执行与组织管理，集成于单个 Next.js 应用。**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Vue 3](https://img.shields.io/badge/Vue_3-42b883?logo=vuedotjs&logoColor=white)](https://vuejs.org)
@@ -16,223 +16,223 @@
 [![Node >=22](https://img.shields.io/badge/node-%3E%3D22-339933.svg?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![Stars](https://img.shields.io/github/stars/robotbird/piwork.svg?style=social)](https://github.com/robotbird/piwork/stargazers)
 
-[Quick Start](#-quick-start) · [Features](#-features) · [Report an Issue](https://github.com/robotbird/piwork/issues) · [Commercial Cooperation](#commercial-cooperation)
+[快速开始](#-快速开始) · [特性](#-特性) · [报告问题](https://github.com/robotbird/piwork/issues) · [商业合作](#商业合作)
 
-**English** | [简体中文](README.zh-CN.md)
+[English](README.md) | **简体中文**
 
 </div>
 
 <br />
 
 <div align="center">
-  <img src="screenshot/chat-home.png" width="800" alt="piwork — chat workspace" />
+  <img src="screenshot/chat-home.png" width="800" alt="piwork — 对话工作台" />
 </div>
 
-## ✨ Features
+## ✨ 特性
 
-- 💬 **Multi-user AI chat** — streaming responses, file attachments, and a personal document library
-- 🔌 **Model provider plugins** — DeepSeek, Tongyi, and ZhipuAI ship built-in; add your own with the provider SDK
-- 🛠️ **Skills & Pi Packages** — manage agent skills in the admin console, including multi-select install from links; skill scripts run only inside a sandbox
-- 🧱 **Sandboxed execution** — agent tools (`bash`/`read`/`write`/`edit`) execute in Docker- or OpenSandbox-backed runtimes, isolated from the host; pure chat stays in-process
-- 📁 **Project workspaces** — attach documents and images as project sources, with per-project chat history
-- ⏰ **Scheduled tasks** — cron-style recurring agent tasks with run history
-- 🤝 **Chat collaboration** — share chats with teammates, live presence and typing indicators
-- 🏢 **Organization management** — members, departments, and roles with per-role model permissions and token quotas
-- 🔍 **Optional web search** — Five providers are built in, and more can be added by uploading a Pi search plugin. Supports dedicated credentials, connection tests and source links.
-- 🌐 **Internationalization** — English and Simplified Chinese UI
+- 💬 **多用户 AI 聊天** —— 流式响应、文件附件与个人文档库
+- 🔌 **模型供应商插件** —— 内置 DeepSeek、通义、智谱；可通过 provider SDK 接入更多供应商
+- 🛠️ **Skill 与 Pi Package** —— 在管理端维护 Skill，支持从链接多选安装；Skill 脚本仅在沙箱内执行
+- 🧱 **沙箱执行** —— agent 工具（`bash`/`read`/`write`/`edit`）在 Docker 或 OpenSandbox 运行时中执行，与宿主隔离；纯对话保持进程内运行
+- 📁 **项目工作区** —— 将文档与图片作为项目资料，项目聊天携带完整上下文
+- ⏰ **定时任务** —— cron 周期任务与运行历史
+- 🤝 **聊天协作** —— 与同事分享对话，实时 presence 与输入状态
+- 🏢 **组织管理** —— 成员、部门与角色，支持按角色的模型权限与 Token 额度
+- 🔍 **可选联网搜索** —— 内置五家搜索服务，可上传 Pi 搜索插件添加更多。支持独立凭据、连接测试和来源链接。
+- 🌐 **国际化** —— 简体中文与英文界面
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
 <details open>
-<summary><b>📖 Table of Contents</b></summary>
+<summary><b>📖 目录</b></summary>
 
-- [✨ Features](#-features)
-- [🖼️ Screenshots](#-screenshots)
-- [📦 Installation](#-installation)
-  - [Prerequisites](#prerequisites)
-- [🚀 Quick Start](#-quick-start)
-- [📖 Usage](#-usage)
-- [🧱 Architecture](#-architecture)
-- [🧭 Roadmap](#-roadmap)
-- [🤝 Contributing](#-contributing)
-- [📄 License](#-license)
-- [Commercial Cooperation](#commercial-cooperation)
+- [✨ 特性](#-特性)
+- [🖼️ 界面截图](#-界面截图)
+- [📦 安装](#-安装)
+  - [前提条件](#前提条件)
+- [🚀 快速开始](#-快速开始)
+- [📖 用法](#-用法)
+- [🧱 架构](#-架构)
+- [🧭 路线图](#-路线图)
+- [🤝 贡献](#-贡献)
+- [📄 开源协议](#-开源协议)
+- [商业合作](#商业合作)
 
 </details>
 
-## 🖼️ Screenshots
+## 🖼️ 界面截图
 
 <div align="center">
-  <img src="screenshot/chat-home.png" width="780" alt="piwork — chat workspace" />
+  <img src="screenshot/chat-home.png" width="780" alt="piwork — 对话工作台" />
   <br /><br />
-  <img src="screenshot/chat-research-sources.png" width="780" alt="piwork — web research with sources" />
+  <img src="screenshot/chat-research-sources.png" width="780" alt="piwork — 联网调研与引用来源" />
   <br /><br />
-  <img src="screenshot/admin-overview.png" width="780" alt="piwork — admin overview" />
+  <img src="screenshot/admin-overview.png" width="780" alt="piwork — 管理端概览" />
 </div>
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 📦 Installation
+## 📦 安装
 
-### Prerequisites
+### 前提条件
 
 - [Node.js](https://nodejs.org) >= 22.13
-- [pnpm](https://pnpm.io) 10.32.1 (`corepack enable`)
-- A [PostgreSQL](https://www.postgresql.org) database
+- [pnpm](https://pnpm.io) 10.32.1（`corepack enable`）
+- [PostgreSQL](https://www.postgresql.org) 数据库
 
-### Install dependencies
+### 安装依赖
 
 ```bash
 corepack enable
 pnpm install
 ```
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 🚀 Quick Start
+## 🚀 快速开始
 
-Run commands from the repository root. `app/` contains the [Vue client](http://localhost:5173). `server/` contains the API and [reference UI](http://localhost:3000). Start them together with `pnpm dev` or individually with `pnpm dev:vue` and `pnpm dev:server`.
+在仓库根目录执行命令。`app/` 是 Vue 3 前端，`server/` 包含 API 和原版界面。使用 `pnpm dev` 同时启动 [Vue](http://localhost:5173) 和 [Next.js](http://localhost:3000)。单独启动可用 `pnpm dev:vue` 和 `pnpm dev:server`。
 
-**Upgrading an existing checkout** requires stopping both servers and running `pnpm migrate:local` once after installation. Review skipped destinations and continue from step 2. See [migration notes](MIGRATION_PLAN.md).
+**从旧目录升级**时先停掉两个服务，安装依赖后运行一次 `pnpm migrate:local`。它会复制配置并移动上传文件、技能和工作区，已有目标会跳过。检查跳过的目录，再从下面第 2 步开始。详见[迁移说明](MIGRATION_PLAN.md)。
 
-1. Configure environment variables (see [.env.example](server/.env.example)):
+1. 配置环境变量（参考 [.env.example](server/.env.example)）：
 
    ```bash
    cp server/.env.example server/.env.local
-   # set POSTGRES_URL and a persistent random AUTH_SECRET
+   # 设置 POSTGRES_URL 和固定的随机密钥 AUTH_SECRET
    ```
 
-2. Apply the database schema and start the dev server:
+2. 初始化数据库并启动开发服务器：
 
    ```bash
    pnpm db:migrate
    pnpm dev
    ```
 
-3. Open <http://localhost:5173>, register an account, then configure a provider (API key) under **Admin → Models**.
-4. Start chatting. The chat path never falls back to a static model — if the model catalog is empty, configure a provider first.
+3. 打开 <http://localhost:5173>，注册账号，然后在 **管理 → 模型** 中配置供应商（API key）。
+4. 开始对话。聊天链路不会在模型目录为空时回退到静态模型 —— 请先配置至少一个供应商。
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 📖 Usage
+## 📖 用法
 
-### Model providers
+### 模型供应商
 
-Manage providers under **Admin → Models**. Each provider plugin supplies the model catalog; credentials are stored server-side and never exposed to sandboxes.
+在 **管理 → 模型** 中维护供应商。每个 provider 插件提供模型目录；凭据只保存在服务端，不会暴露给沙箱。
 
-### Skills
+### Skill
 
-Under **Admin → Skills**, upload skill archives or install multiple skills at once from a link. Skill bundles are size- and count-limited, and skill scripts execute only inside the sandbox runtime.
+在 **管理 → Skill** 中上传 Skill 压缩包，或从链接一次安装多个 Skill。Skill 包有数量与体积上限，脚本仅在沙箱运行时中执行。
 
-### Project workspaces
+### 项目工作区
 
-Create a project, upload documents and images as sources, and chat with the full project context. Project chats always run through the sandboxed runtime.
+创建项目，上传文档与图片作为资料，即可在项目聊天中使用完整上下文。项目聊天固定走沙箱运行时。
 
-### Sandbox runtime (optional)
+### 沙箱运行时（可选）
 
-By default everything runs in-process. To enable sandboxed execution:
+默认全部进程内执行。启用沙箱执行：
 
 <details>
-<summary>Environment variables</summary>
+<summary>环境变量</summary>
 
 ```bash
-PIWORK_SANDBOX_PROVIDER=docker          # docker | opensandbox; unset = in-process
-PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # build from server/docker/pi-runtime/Dockerfile
+PIWORK_SANDBOX_PROVIDER=docker          # docker | opensandbox；不设置 = 进程内
+PIWORK_SANDBOX_IMAGE=pi-runtime:dev     # 由 server/docker/pi-runtime/Dockerfile 构建
 PIWORK_SANDBOX_CLI_PATH=/opt/pi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js
 
-# OpenSandbox additionally requires:
+# OpenSandbox 另需：
 # OPENSANDBOX_DOMAIN=...
 # OPENSANDBOX_API_KEY=...
 ```
 
 </details>
 
-### Web search (optional)
+### 联网搜索（可选）
 
-Web search is managed in one place: **Tools → Pi packages → Web search**. DeepSeek, Tavily, Brave, Exa and Google (SearchApi) ship with piwork: choose **Configure search**, enter the API key, then enable the service or switch to it. No service is enabled by default. Credentials are encrypted in the database and stay on the host. Chat, sandbox sessions and scheduled tasks share this configuration. Search stays off until a service is enabled.
+联网搜索只在一个地方管理：**工具 → Pi 插件 → 联网搜索**。DeepSeek、Tavily、Brave、Exa 和 Google（SearchApi）随 piwork 内置，点「配置搜索」填写独立 API Key，再启用它或切换到它。默认不启用任何服务。凭据加密保存在数据库并留在宿主。聊天、沙箱会话与定时任务共用配置。未启用时搜索保持关闭。
 
-To add another provider, choose **Upload search plugin** on the same tab and upload its Pi search plugin package; no piwork release is needed. See the [package example](server/plugins/pi-search-searchapi/package.json).
+要新增其他供应商，在同一个页签里点「上传搜索插件」上传它的 Pi 搜索插件包即可，不需要发布 piwork。参见[搜索接入指南](server/docs/search-provider-plugins.md)。
 
 
-### Testing
+### 测试
 
 ```bash
 pnpm build:vue
 pnpm --dir app exec playwright install chromium
 pnpm test:vue
-pnpm type-check               # type check
-pnpm test:unit                # unit tests
-pnpm test:runtime             # runtime tests
-pnpm test:search              # web search: gateway, protocol and the package adapter
-pnpm test:search:settings     # web search: admin domain and search packages
-pnpm test:search:settings:db  # web search settings against PostgreSQL (needs a local database)
-pnpm test:runtime:db          # DB tests (needs local PostgreSQL)
+pnpm type-check               # 类型检查
+pnpm test:unit                # 单元测试
+pnpm test:runtime             # runtime 测试
+pnpm test:search              # 联网搜索：网关、协议与包适配器
+pnpm test:search:settings     # 联网搜索：后台域与搜索包
+pnpm test:search:settings:db  # 联网搜索设置（需本地 PostgreSQL）
+pnpm test:runtime:db          # DB 测试（需本地 PostgreSQL）
 pnpm test                # Playwright E2E
-pnpm check               # lint (Biome via Ultracite)
+pnpm check               # lint（Biome / Ultracite）
 ```
 
-All tests live under `tests/` (unit in `tests/unit`, E2E in `tests/e2e`).
+所有测试位于 `tests/`（单元测试 `tests/unit`，E2E `tests/e2e`）。
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 🧱 Architecture
+## 🧱 架构
 
-Every chat message flows through one direction of responsibility:
+每条聊天消息沿单一职责方向流转：
 
 ```mermaid
 graph LR
     A[Chat route] --> B[RunManager]
     B --> C{Runtime backend routing}
-    C -->|execution tools enabled| D[SandboxRpc backend<br/>Docker / OpenSandbox]
-    C -->|lightweight chat| E[In-process backend]
+    C -->|启用执行工具| D[SandboxRpc backend<br/>Docker / OpenSandbox]
+    C -->|轻量对话| E[In-process backend]
     D --> F[Pi AgentSession]
     E --> F
     F --> G[Model provider plugins]
 ```
 
-- Pure-conversation runs stay in-process; runs with execution tools are routed to a sandboxed runtime — never silently downgraded.
-- Runtime events are normalized and streamed to the UI; runs and message history persist in PostgreSQL.
-- See [AGENTS.md](AGENTS.md) for repository conventions. Full architecture docs are on the roadmap.
+- 纯对话 run 保持进程内；启用执行工具的 run 路由到沙箱运行时，绝不静默降级。
+- Runtime 事件归一化后流式输出到前端；run 与消息历史持久化到 PostgreSQL。
+- 仓库约定见 [AGENTS.md](AGENTS.md)。完整架构文档在路线图中。
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 🧭 Roadmap
+## 🧭 路线图
 
-- [ ] Publish full architecture and operations documentation
-- [ ] CONTRIBUTING.md and SECURITY.md
-- [ ] More UI languages
-- [ ] OpenSandbox production provider hardening
+- [ ] 发布完整架构与运维文档
+- [ ] CONTRIBUTING.md 与 SECURITY.md
+- [ ] 更多界面语言
+- [ ] OpenSandbox 生产级 provider 加固
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 🤝 Contributing
+## 🤝 贡献
 
-Issues and pull requests are welcome!
+欢迎提交 Issue 与 Pull Request！
 
-- Write commit messages **in English** following [Conventional Commits](https://www.conventionalcommits.org/) — for example `feat(chat): ...` or `fix(runtime): ...`
-- Read [AGENTS.md](AGENTS.md) for repository conventions before making changes
-- A dedicated contributing guide is on the roadmap
+- 提交信息使用**英文**并遵循 [Conventional Commits](https://www.conventionalcommits.org/)，例如 `feat(chat): ...`、`fix(runtime): ...`
+- 修改代码前请先阅读 [AGENTS.md](AGENTS.md) 中的仓库约定
+- 独立的贡献指南在路线图中
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## 📄 License
+## 📄 开源协议
 
-Distributed under the [Apache License 2.0](./LICENSE). **Personal, research, educational, internal business, and commercial use are permitted without license fees or additional permission from the author.** This includes modification, resale, redistribution under your own brand, and paid hosting, subject to the license terms.
+本项目基于 [Apache License 2.0](./LICENSE) 开源。**个人、研究、教学、企业内部及商业使用均无需支付开源许可费用，也无需向作者另行申请授权。**在遵守协议的前提下，可修改、转售、以自有品牌二次分发，或提供付费托管服务。
 
-When redistributing the project or derivative works, comply with Section 4 of the license, including:
+分发本项目或衍生作品时，请遵守协议第 4 条，包括：
 
-- Provide a copy of the license to recipients.
-- Clearly mark modified files and retain applicable copyright and attribution notices.
-- Include applicable attribution notices from [NOTICE](./NOTICE) in one of the forms allowed by the license.
+- 向接收方提供协议副本。
+- 在修改过的文件中明确标注修改，并保留适用的版权及署名声明。
+- 按协议允许的形式保留 [NOTICE](./NOTICE) 中适用的署名信息。
 
-**Copyright and attribution:** Copyright © 2026 robotbird and piwork contributors, each for their respective contributions.
+**版权与署名：**Copyright © 2026 robotbird and piwork contributors，各自享有其相应贡献的版权。
 
-**Names and logos:** Section 6 of Apache License 2.0 does not grant trademark rights in the piwork name or logo, except for reasonable and customary use to describe the origin of the work and reproduce NOTICE content. Branding should not imply that a derivative product or hosted service is an official piwork offering or is endorsed by the maintainers. This does not restrict your right to redistribute the code under your own brand in compliance with the license.
+**名称与 Logo：**Apache License 2.0 第 6 条不授予 piwork 名称或 Logo 的商标使用权，但允许为合理、惯常地说明作品来源及转载 NOTICE 内容而使用。品牌使用不应使人误认为衍生产品或托管服务由 piwork 官方提供或获得维护者背书。这不影响你依协议使用自有品牌分发代码的权利。
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
 
-## Commercial Cooperation
+## 商业合作
 
-For paid deployment assistance, custom development, systems integration, technical support, or brand partnerships, please email [robotbird798@gmail.com](mailto:robotbird798@gmail.com) or [contact robotbird via the author's GitHub profile](https://github.com/robotbird).
+如需付费部署协助、定制开发、系统集成、技术支持或品牌合作，欢迎发送邮件至 [robotbird798@gmail.com](mailto:robotbird798@gmail.com)，或通过[作者 GitHub 主页联系 robotbird](https://github.com/robotbird)。
 
-<p align="right">(<a href="#readme-top">back to top ⬆️</a>)</p>
+<p align="right">(<a href="#readme-top">回到顶部 ⬆️</a>)</p>
