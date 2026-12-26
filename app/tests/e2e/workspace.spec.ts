@@ -705,3 +705,390 @@ test("a stale autosave keeps the local draft until the user reloads", async ({
   await expect(editor).toHaveText("AI revision");
   expect(saves).toBe(1);
 });
+
+test("project prompts stay centered and cancel without creating records", async ({
+  page,
+}) => {
+  await workspace(page);
+  let writes = 0;
+  await page.route("**/api/projects", (route) => {
+    if (route.request().method() !== "GET") writes++;
+    return route.fallback();
+  });
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "新建项目" }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog).toContainText("项目名称");
+  await expect(dialog).toHaveCSS("width", "420px");
+  const submit = dialog.getByRole("button", { name: "新建项目" });
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole("textbox").fill("Product planning");
+  await expect(submit).toBeEnabled();
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect
+    .poll(async () => {
+      const rect = await dialog.boundingBox();
+      return (
+        !!rect &&
+        rect.width <= 343 &&
+        Math.abs(rect.y + rect.height / 2 - 370) < 2
+      );
+    })
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(0);
+});
+
+test("chat search supports keyboard selection and closes after navigation", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/history/search?*", (route) =>
+    route.fulfill({
+      json: {
+        chats: [
+          { id: "a", title: "One" },
+          { id: projectId, title: "Two", snippet: "second result" },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator("textarea")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog).toHaveCSS("width", "720px");
+  await expect(dialog).toContainText("second result");
+  const input = dialog.getByRole("textbox");
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page).toHaveURL("/chat/" + projectId);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("overview uses backend counts for the donut independently of task totals", async ({
+  page,
+}) => {
+  await workspace(page);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const count = { total: 2, enabled: 1 };
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({
+      json: {
+        metrics: {
+          tasks: { total: 10, changePct: 0 },
+          successRate: { rate: 50, previousRate: 55 },
+          activeUsers: { current: 3, changePct: null },
+          skills: count,
+          tools: count,
+        },
+        trend: [{ date: "2026-10-01", succeeded: 5, failed: 1, aborted: 4 }],
+        distribution: [
+          { backend: "sandbox_rpc", count: 3 },
+          { backend: "in_process", count: 1 },
+        ],
+        services: [{ key: "database", status: "error" }],
+        recentRuns: [],
+        activities: [],
+        skills: [],
+      },
+    }),
+  );
+  await page.goto("/admin");
+  const legend = page.getByRole("img", { name: "任务类型分布环形图" });
+  await expect(legend.locator("canvas")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /趋势柱状图/ }).locator("canvas"),
+  ).toBeVisible();
+  await expect(page.getByText("75%", { exact: true })).toBeVisible();
+  await expect(page.getByText("25%", { exact: true })).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  expect(errors).toEqual([]);
+});
+
+test("token charts show model totals and proportions and refresh identical filters", async ({
+  page,
+}) => {
+  await workspace(page);
+  let calls = 0;
+  const rows = [
+    {
+      id: "1",
+      key: "provider / Alpha",
+      tokens: 300,
+      users: 2,
+      conversations: 3,
+      change: 5,
+    },
+    {
+      id: "2",
+      key: "provider / Beta",
+      tokens: 100,
+      users: 1,
+      conversations: 1,
+      change: null,
+    },
+  ];
+  await page.route("**/api/admin/token-statistics?*", (route) => {
+    calls++;
+    return route.fulfill({
+      json: {
+        summary: {
+          tokens: 400,
+          users: 3,
+          conversations: 4,
+          average: 100,
+          recorded: 4,
+          completed: 4,
+        },
+        changes: { tokens: 0, users: null, conversations: 1, average: -2 },
+        departmentOptions: [],
+        models: rows,
+        departments: rows,
+        roles: [],
+        trend: [{ day: "2026-10-01", values: [300, 100] }],
+      },
+    });
+  });
+  await page.goto("/admin/token-statistics");
+  const chart = page.getByRole("img", { name: "Token 使用趋势" });
+  await expect(chart.locator("canvas")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "按模型统计" }).locator("canvas"),
+  ).toBeVisible();
+  await expect(page.getByText("Alpha", { exact: true })).toBeVisible();
+  await expect(page.getByText("75%", { exact: true })).toBeVisible();
+  const details = page.getByRole("table", { name: "部门使用明细" });
+  await expect(
+    details.getByRole("row").nth(1).getByRole("cell", { name: "150" }),
+  ).toBeVisible();
+  await expect(details.getByRole("row").nth(2)).toContainText("暂无对比");
+  await page.locator("main form button").click();
+  await expect.poll(() => calls).toBe(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => (await chart.boundingBox())?.width ?? 1000)
+    .toBeLessThan(390);
+  await expect(chart.locator("canvas")).toBeVisible();
+});
+
+test("skill installer separates link, ZIP and marketplace without submitting on tab change", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/admin/skills", (route) =>
+    route.fulfill({ json: { skills: [] } }),
+  );
+  await page.route("**/api/skills/catalog", (route) =>
+    route.fulfill({ json: { skills: [], categories: [] } }),
+  );
+  await page.goto("/admin/skills");
+  await page.getByRole("button", { name: "安装 Skill" }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog).toHaveCSS("width", "672px");
+  await dialog.getByRole("button", { name: "压缩包", exact: true }).click();
+  await expect(dialog.locator("input[type=file]")).toHaveAttribute(
+    "accept",
+    ".zip",
+  );
+  await dialog.getByRole("button", { name: "第三方市场" }).click();
+  await expect(dialog).toContainText("即将上线");
+  await dialog.getByRole("button", { name: "链接", exact: true }).click();
+  await expect(dialog.getByRole("textbox")).toHaveValue("");
+});
+
+test("scheduled task attachments follow the prompt once and are not auto-sent", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/scheduled-tasks", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  let sent = 0;
+  await page.route("**/api/chat", (route) => {
+    sent++;
+    return route.abort();
+  });
+  let uploads = 0;
+  await page.route("**/api/files/upload", (route) => {
+    uploads++;
+    return route.fulfill({
+      json: {
+        name: "report.txt",
+        contentType: "text/plain",
+        url: "/api/files/report",
+      },
+    });
+  });
+  await page.goto("/scheduled-tasks");
+  await page.getByText("AI 前沿日报", { exact: true }).click();
+  await expect(page.locator(".el-dialog:visible")).toHaveCSS("width", "512px");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".el-dialog:visible")).toHaveCount(0);
+  await page.locator("input[type=file]").setInputFiles({
+    name: "report.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Draft"),
+  });
+  await page
+    .getByPlaceholder("安排任务", { exact: true })
+    .fill("weekly report");
+  await page.getByRole("button", { name: "通过 AI 安排任务" }).click();
+  await expect(page).toHaveURL(/\/\?prompt=/);
+  await expect.poll(() => uploads).toBe(1);
+  await expect(page.locator("textarea")).toHaveValue(/weekly report/);
+  await expect(page.getByText("report.txt", { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+  expect(sent).toBe(0);
+});
+
+test("the custom provider form keeps the key private and separates testing from saving", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/admin/model-plugins", (route) =>
+    route.fulfill({ json: { available: [], installed: [] } }),
+  );
+  const calls: boolean[] = [];
+  await page.route("**/api/admin/model-plugins/custom", (route) => {
+    calls.push(route.request().postDataJSON().testOnly);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/admin/models");
+  await page.getByRole("button", { name: "添加自定义模型" }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(dialog.locator("input[type=number]")).toHaveCount(2);
+  await dialog
+    .locator("input[type=url]")
+    .fill("https://provider.example.test/v1");
+  await dialog.locator("#custom-key").fill("test-only");
+  await dialog.getByPlaceholder(/gpt-4o/).fill("model");
+  await expect(dialog.locator("#custom-key")).toHaveAttribute(
+    "type",
+    "password",
+  );
+  await dialog.getByRole("button", { name: "测试连接" }).click();
+  await expect.poll(() => calls).toEqual([true]);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(calls).toEqual([true, false]);
+});
+
+test("switching usage heatmap modes preserves per-day recorded and missing values", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/profile", (route) =>
+    route.fulfill({
+      json: {
+        profile: {
+          account: { ...user, role: "admin", roles: [] },
+          stats: { totalTokens: 45, longestSeconds: 60 },
+          activity: [
+            { date: "2026-10-01", count: 1, tokens: 45 },
+            { date: "2026-10-02", count: 0, tokens: null },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/settings/usage");
+  const day = page.locator('[data-date="2026-10-02"]');
+  await expect(day).toHaveClass(/bg-muted/);
+  await page.getByRole("button", { name: "每周", exact: true }).click();
+  await expect(day).toHaveClass(/bg-blue-300/);
+  await expect(day).toHaveAccessibleName(/未记录 Token/);
+  await day.hover();
+  await expect(page.getByRole("tooltip").first()).toContainText("未记录 Token");
+});
+
+test("department dialog uses the selected parent and submits a trimmed name", async ({
+  page,
+}) => {
+  await workspace(page);
+  let payload: unknown;
+  await page.route("**/api/admin/organization", (route) => {
+    if (route.request().method() === "POST")
+      payload = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        departments: [
+          { id: projectId, name: "Team", parentId: null, leaderId: null },
+        ],
+        members: [],
+        roles: [],
+      },
+    });
+  });
+  await page.goto("/admin/organization");
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  await page.getByRole("button", { name: "新建部门" }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog).toHaveCSS("width", "460px");
+  await dialog.getByRole("textbox").fill(" Research ");
+  await dialog.getByRole("button", { name: "创建部门" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(payload).toMatchObject({
+    parentId: projectId,
+    name: "Research",
+    leaderId: null,
+  });
+});
+
+test("a project owner can reopen an invitation and revoke it without minting another", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/projects/*/chats", (route) =>
+    route.fulfill({ json: { chats: [] } }),
+  );
+  await page.route("**/api/projects/*/sources", (route) =>
+    route.fulfill({ json: { sources: [] } }),
+  );
+  let creates = 0,
+    active = false;
+  const expiresAt = new Date(Date.now() + 86400000).toISOString();
+  await page.route("**/api/projects/share*", (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      creates++;
+      active = true;
+      return route.fulfill({
+        json: { token: "test-code", inviteExpiresAt: expiresAt },
+      });
+    }
+    if (method === "DELETE") active = false;
+    return route.fulfill({
+      json: {
+        isOwner: true,
+        members: [],
+        collaborators: [],
+        invite: active ? { expiresAt } : null,
+      },
+    });
+  });
+  await page.goto("/projects/" + projectId);
+  const open = page.getByRole("button", { name: "分享", exact: true });
+  const dialog = page.locator(".el-dialog:visible");
+  await open.click();
+  await expect(dialog.getByRole("textbox", { name: "分享链接" })).toHaveValue(
+    /join\?t=test-code/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog.getByRole("textbox", { name: "分享链接" })).toHaveValue(
+    /join\?t=test-code/,
+  );
+  await dialog.getByRole("button", { name: "撤销链接" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "生成链接", exact: true }),
+  ).toBeEnabled();
+  expect(active).toBe(false);
+  expect(creates).toBe(1);
+});

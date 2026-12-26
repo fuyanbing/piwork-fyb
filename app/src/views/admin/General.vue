@@ -24,22 +24,24 @@ async function save() {
 }
 </script>
 <template>
-  <section class="mx-auto max-w-[840px]">
+  <section class="mx-auto max-w-[960px]">
     <h1 class="heading">{{ t("settings.generalSettings") }}</h1>
-    <p class="muted mt-2">
+    <p class="muted mt-1">
       {{ t("settings.configureThePlatformSCoreExperience") }}
     </p>
     <Preferences />
-    <section class="panel mt-6">
-      <h2 class="panel-title">{{ t("settings.uploads.title") }}</h2>
+    <section class="mt-8">
+      <h2 class="mb-4 text-base font-medium leading-6">
+        {{ t("settings.uploads.title") }}
+      </h2>
       <State :loading="loading" :error="error" @retry="load">
-        <form class="row py-5!" @submit.prevent="save">
-          <label class="flex-1" for="limit"
-            >{{ t("settings.uploads.label")
-            }}<span class="muted mt-1 block">{{
-              t("settings.uploads.range")
-            }}</span></label
-          ><input
+        <form
+          class="panel toolbar min-h-16 gap-3 px-4 py-3"
+          @submit.prevent="save"
+        >
+          <label class="flex-1" for="limit">{{
+            t("settings.uploads.label")
+          }}</label><input
             id="limit"
             class="field w-24!"
             v-model.number="data.maxFileSizeMB"
@@ -48,13 +50,17 @@ async function save() {
             type="number"
             required
           />
-          MB<button
-            class="btn solid"
+          {{ t("settings.uploads.unit")
+          }}<button
+            class="btn solid rounded-full!"
             :disabled="busy || savedLimit === data.maxFileSizeMB"
           >
             {{ t("settings.uploads.save") }}
           </button>
         </form>
+        <p class="mt-2 text-xs text-muted-foreground">
+          {{ t("settings.uploads.range") }}
+        </p>
       </State>
     </section>
   </section>

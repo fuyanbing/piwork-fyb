@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { apiFetch } from "../api/client";
-import { inputName, request, confirmAction } from "../composables/actions";
+import { request, confirmAction } from "../composables/actions";
 import { t } from "../i18n";
 export type Project = {
   id: string;
@@ -10,7 +10,12 @@ export type Project = {
   userId: string;
 };
 export const useProjects = defineStore("projects", {
-  state: () => ({ list: [] as Project[], loading: false, error: "" }),
+  state: () => ({
+    dialog: null as null | { project?: Project; finish: (id?: string) => void },
+    list: [] as Project[],
+    loading: false,
+    error: "",
+  }),
   actions: {
     async load() {
       this.loading = true;
@@ -25,21 +30,33 @@ export const useProjects = defineStore("projects", {
         this.loading = false;
       }
     },
-    async create() {
-      const name = await inputName(t("projects.createTitle"));
-      if (!name) return;
-      const { project } = await request<{ project: Project }>(
-        "/api/projects",
-        "POST",
-        { name },
-      );
-      await this.load();
-      return project.id;
+    create() {
+      return new Promise<string | undefined>((finish) => {
+        this.dialog = { finish };
+      });
     },
-    async rename(project: Project) {
-      const name = await inputName(t("projects.renameTitle"), project.name);
-      if (!name || name === project.name) return;
-      await request("/api/projects/" + project.id, "PATCH", { name });
+    rename(project: Project) {
+      this.dialog = { project, finish: () => {} };
+    },
+    closeDialog(id?: string) {
+      this.dialog?.finish(id);
+      this.dialog = null;
+    },
+    async saveProject(name: string) {
+      const current = this.dialog?.project;
+      let id: string | undefined;
+      if (current) {
+        if (name !== current.name)
+          await request("/api/projects/" + current.id, "PATCH", { name });
+      } else {
+        const { project } = await request<{ project: Project }>(
+          "/api/projects",
+          "POST",
+          { name },
+        );
+        id = project.id;
+      }
+      this.closeDialog(id);
       await this.load();
     },
     async remove(project: Project) {

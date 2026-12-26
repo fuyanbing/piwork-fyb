@@ -51,29 +51,38 @@ Reference tree `main` at `c2d76c07`. The retained Next.js page components and ar
 | `/settings` | Redirect to profile settings |
 | `/settings/profile` | Avatar, name editing and account details |
 | `/settings/security` | Password form and hints |
-| `/settings/usage` | Five metrics, weekly grid and three display modes |
+| `/settings/usage` | Five metrics, aligned calendar, three display modes and accessible daily tooltips |
 | `/documents` | File grid, search, creation menu and limits |
 | `/skills` | Enterprise list, categories and empty state |
-| `/scheduled-tasks` | Quick prompt, empty state and recommendation list |
-| `/projects` | Project list and creation action |
-| `/projects/:id` | Project name in the prompt, chat list and sources |
+| `/scheduled-tasks` | Quick prompt with files, filter, manual schedule dialog, history and recommendations |
+| `/projects` | Project creation, rename, action menus and cancel handling |
+| `/projects/:id` | Compact composer, chat list, sources and sharing dialog |
 | `/projects/:id/chat/:chatId` | Project breadcrumb and composer |
 | `/projects/:id/join` | Verified invite dialog |
 | `/chat/:id` | Empty existing conversation |
 | `/chat/:id/join` | Owner, participation summary, existing member and fork actions |
-| `/admin` | Overview, empty task distribution and activity |
-| `/admin/models` | Installed and available provider cards |
-| `/admin/organization` | Empty department tree |
+| `/admin` | Success and failure bars, distribution percentages, service indicators, duration and activity |
+| `/admin/models` | Provider cards, installation, credentials, context windows and custom endpoint dialog |
+| `/admin/organization` | Department tree and creation with a selected parent |
 | `/admin/organization?view=members` | Counts, member list and pagination |
 | `/admin/organization?view=permissions` | Role list and member, model and quota tabs |
-| `/admin/tools` | MCP empty state |
+| `/admin/tools` | MCP empty state and HTTP or stdio configuration |
 | `/admin/tools?view=pi-plugins` | Installed packages, search services tab and catalog loading |
 | `/admin/data` | Planned features, matching the reference placeholder |
 | `/admin/conversations` | Record, filters and pagination |
-| `/admin/token-statistics` | Filters, totals, empty trend and group panels |
-| `/admin/skills` | Installation, filters and empty state |
-| `/admin/sandboxes` | Status filters and empty state |
+| `/admin/token-statistics` | Filters, totals, stacked bars, model distribution, department and role rankings and a department table |
+| `/admin/skills` | Link and archive installation tabs, status counts, enterprise table and empty state |
+| `/admin/sandboxes` | Status filters, empty state and a right-side details drawer |
 | `/admin/sandbox-settings` | Deployment information and resource fields |
-| `/admin/settings` | Preferences and upload limit |
+| `/admin/settings` | Language, segmented appearance control and upload limit |
 
-Known visual differences include Element Plus dialogs, spacing and buttons, file cards, skills management, charts and date formatting. The scheduled task quick prompt opens a prefilled conversation for review. Live paid model calls, optional package downloads, simultaneous collaborators, native desktop authorization and remote sandbox execution need separate integration testing. Repeat visual checks for other themes, screen sizes and languages before claiming exact parity.
+## Interaction checks
+
+Run `pnpm test:vue` to exercise the Vue workflows in Chromium. The browser tests intercept API responses for populated chart data, custom provider setup, heatmap cells, department creation, task attachments, project dialogs and keyboard search. To inspect the same UI manually, compare these states with the same user on both ports.
+
+- Press Ctrl+K, search for two conversations, use the arrows, then press Enter. Open a new project dialog on a narrow screen and dismiss it with Escape.
+- Check the task percentages against the distribution sum. Check department averages against recorded usage and switch between light and dark appearance.
+- Open a provider, inspect its network hosts and cancel. In the custom form check password visibility, validation, test and save separately. Use a disposable provider account to test external calls.
+- Check ZIP selection, switch back to the link tab, and dismiss the installer. The third-party tab carries the same coming-soon message as the reference.
+
+The remaining visual checks include populated lists, per-row menus, modal transitions, file thumbnails, typography and date formatting. The scheduled task quick prompt opens a prefilled conversation for review. Live paid model calls, optional package downloads, simultaneous collaborators, native desktop authorization and remote sandbox execution need separate integration testing. Repeat visual checks for other themes, screen sizes and languages before claiming exact parity.

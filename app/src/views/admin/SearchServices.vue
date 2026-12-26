@@ -116,6 +116,7 @@ async function save(enable = false, test = false) {
     >
   </section>
   <ElDialog
+    width="512"
     :model-value="!!selected"
     :title="t('admin.webSearch.configureTitle', { name: selected?.name || '' })"
     @close="
@@ -150,8 +151,7 @@ async function save(enable = false, test = false) {
       >
       <p class="muted">{{ tr("testActionHint") }}</p>
       <div class="toolbar">
-        <button class="btn" :disabled="busy">{{ tr("save") }}</button
-        ><button
+        <button class="btn" :disabled="busy">{{ tr("save") }}</button><button
           type="button"
           class="btn"
           :disabled="busy || clear"

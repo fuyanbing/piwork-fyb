@@ -6,13 +6,13 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Send,
+  ArrowUp,
+  Ellipsis,
   Share,
   Paperclip,
   Files,
-  MessageSquare,
 } from "lucide-vue-next";
-import { ElDialog } from "element-plus";
+import { ElDialog, ElPopover } from "element-plus";
 import { useProjects } from "../stores/projects";
 import { useSessionStore } from "../stores/session";
 import { useChatStore } from "../stores/chat";
@@ -21,7 +21,7 @@ import { request, confirmAction, report } from "../composables/actions";
 import { t, date } from "../i18n";
 import type { LibraryFile } from "../types/library";
 import LibraryPicker from "../components/LibraryPicker.vue";
-import ShareDialog from "../components/ShareDialog.vue";
+import ShareDialog, { type ShareInvite } from "../components/ShareDialog.vue";
 import State from "../components/State.vue";
 type Source = {
   name: string;
@@ -36,6 +36,7 @@ type Row = {
   summary: string;
   createdAt: string;
 };
+const invite = ref<ShareInvite>();
 const router = useRouter(),
   route = useRoute(),
   session = useSessionStore(),
@@ -83,6 +84,7 @@ watch(
   () => {
     tab.value = "chats";
     share.value = false;
+    invite.value = undefined;
     prompt.value = "";
     preview.value = undefined;
     void load();
@@ -163,7 +165,10 @@ async function remove(row: Source | Row) {
 }
 </script>
 <template>
-  <div class="page max-w-[780px] lg:pt-20!">
+  <div
+    class="page max-w-3xl! px-6! pb-16! md:px-8!"
+    :class="id ? 'pt-12!' : 'pt-14!'"
+  >
     <State
       :loading="projects.loading"
       :error="projects.error"
@@ -171,29 +176,59 @@ async function remove(row: Source | Row) {
     >
       <template v-if="!id">
         <header class="toolbar mb-8">
-          <h1 class="heading text-3xl! flex-1">
+          <h1 class="heading text-[32px]! leading-10! flex-1">
             {{ t("projects.listTitle") }}
           </h1>
-          <button class="btn rounded-full" @click="create">
+          <button class="btn rounded-full gap-1.5" @click="create">
             <Plus />{{ t("projects.createTitle") }}
           </button>
         </header>
-        <RouterLink
+        <div
           v-for="p in projects.list"
           :key="p.id"
-          :to="'/projects/' + p.id"
-          class="row py-4! hover:bg-muted"
-          ><Folder :size="19" /><span class="flex-1 truncate font-medium"
-            >{{ p.name
-            }}<small class="block muted mt-1">{{
-              t("projects.updatedAtLabel", {
-                date: new Date(p.updatedAt).toLocaleDateString(),
-              })
-            }}</small></span
-          ><span v-if="!p.isOwner" class="badge">{{
-            t("projects.sharedBadge")
-          }}</span></RouterLink
+          class="group flex items-center gap-3 rounded-md border border-transparent px-3 py-3 hover:bg-muted/50"
         >
+          <RouterLink
+            :to="'/projects/' + p.id"
+            class="flex min-w-0 flex-1 items-center gap-4"
+          >
+            <Folder :size="20" class="text-muted-foreground" />
+            <span class="flex-1 truncate text-base font-medium"
+              >{{ p.name }}
+              <small class="block text-sm font-normal text-muted-foreground">{{
+                t("projects.updatedAtLabel", {
+                  date: new Date(p.updatedAt).toLocaleDateString(undefined, {
+                    month: "numeric",
+                    day: "numeric",
+                  }),
+                })
+              }}</small></span
+            >
+            <span v-if="!p.isOwner" class="badge">{{
+              t("projects.sharedBadge")
+            }}</span>
+          </RouterLink>
+          <ElPopover
+            v-if="p.isOwner || p.userId === session.user?.id"
+            trigger="click"
+            :show-arrow="false"
+            placement="bottom-end"
+          >
+            <template #reference
+              ><button
+                class="icon md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                :aria-label="t('projects.moreActions')"
+              >
+                <Ellipsis /></button
+            ></template>
+            <button class="item" @click="projects.rename(p)">
+              <Pencil />{{ t("projects.renameAction") }}
+            </button>
+            <button class="item danger" @click="projects.remove(p)">
+              <Trash2 />{{ t("projects.deleteAction") }}
+            </button>
+          </ElPopover>
+        </div>
         <div v-if="!projects.list.length" class="muted py-24 text-center">
           <Folder class="mx-auto mb-5" :size="34" />{{
             t("projects.emptyHint")
@@ -203,43 +238,68 @@ async function remove(row: Source | Row) {
       <template v-else-if="project">
         <header class="toolbar mb-7">
           <Folder />
-          <h1 class="heading text-3xl! min-w-0 flex-1 truncate">
+          <h1 class="heading text-[32px]! leading-10! min-w-0 flex-1 truncate">
             {{ project.name }}
           </h1>
-          <template v-if="owner"
-            ><button
-              class="icon"
-              :title="t('documents.rename')"
-              @click="projects.rename(project)"
-            >
-              <Pencil /></button
-            ><button
-              class="icon"
-              :title="t('common.delete')"
-              @click="
-                projects.remove(project).then((done) => {
-                  if (done) router.replace('/projects');
-                })
-              "
-            >
-              <Trash2 />
-            </button>
-            <button class="btn" @click="share = true">
+          <template v-if="owner">
+            <button class="btn rounded-full" @click="share = true">
               <Share />{{ t("chat.share") }}
-            </button></template
+            </button>
+            <ElPopover
+              trigger="click"
+              :show-arrow="false"
+              placement="bottom-end"
+            >
+              <template #reference
+                ><button class="icon" :aria-label="t('projects.moreActions')">
+                  <Ellipsis /></button
+              ></template>
+              <button class="item" @click="projects.rename(project)">
+                <Pencil />{{ t("projects.renameAction") }}
+              </button>
+              <button
+                class="item danger"
+                @click="
+                  projects.remove(project).then((done) => {
+                    if (done) router.replace('/projects');
+                  })
+                "
+              >
+                <Trash2 />{{ t("projects.deleteProjectAction") }}
+              </button>
+            </ElPopover></template
           >
         </header>
-        <form
-          class="openai-composer openai-composer--empty mb-9"
-          @submit.prevent="start"
-        >
+        <form class="openai-composer mb-8" @submit.prevent="start">
           <div
             data-slot="input-group"
-            class="flex items-center gap-2 border rounded-full! p-2 px-4"
+            class="flex items-center gap-1 border rounded-full! p-2 px-2.5"
           >
+            <ElPopover
+              v-if="owner"
+              trigger="click"
+              placement="bottom-start"
+              :show-arrow="false"
+              :width="210"
+            >
+              <template #reference
+                ><button
+                  type="button"
+                  class="icon"
+                  :aria-label="t('projects.uploadMenu')"
+                >
+                  <Plus /></button
+              ></template>
+              <button class="item" :disabled="busy" @click="input?.click()">
+                <Paperclip />{{ t("projects.uploadFromComputer") }}
+              </button>
+              <button class="item" :disabled="busy" @click="pick = true">
+                <Files />{{ t("projects.pickDocuments") }}
+              </button>
+            </ElPopover>
             <textarea
               rows="1"
-              class="flex-1 resize-none text-base outline-none"
+              class="h-10 flex-1 resize-none py-2 text-base outline-none"
               v-model="prompt"
               :placeholder="
                 t('projects.inputPlaceholder', { name: project.name })
@@ -258,31 +318,32 @@ async function remove(row: Source | Row) {
               :title="t('projects.startChatAction')"
               :disabled="busy || !prompt.trim()"
             >
-              <Send />
+              <ArrowUp />
             </button>
           </div>
         </form>
-        <nav class="toolbar mb-5 border-b pb-3">
+        <input
+          hidden
+          ref="input"
+          type="file"
+          multiple
+          @change="upload(Array.from(input?.files || []))"
+        />
+        <nav class="toolbar mb-5 gap-1">
           <button
-            class="btn border-none"
+            class="btn rounded-full border-none"
             :class="tab === 'chats' && 'bg-muted!'"
             @click="tab = 'chats'"
           >
             {{ t("projects.chatsTab") }}</button><button
-            class="btn border-none"
+            class="btn rounded-full border-none"
             :class="tab === 'sources' && 'bg-muted!'"
             @click="tab = 'sources'"
           >
             {{ t("projects.sourcesTab") }}
           </button>
           <template v-if="owner && tab === 'sources'"
-            ><input
-              hidden
-              ref="input"
-              type="file"
-              multiple
-              @change="upload(Array.from(input?.files || []))"
-            /><button
+            ><button
               class="btn ml-auto"
               :disabled="busy"
               @click="input?.click()"
@@ -295,14 +356,31 @@ async function remove(row: Source | Row) {
         </nav>
         <State :loading="loading" :error="error" @retry="load">
           <template v-if="tab === 'chats'"
-            ><div v-for="c in chats" :key="c.chatId" class="row hover:bg-muted">
-              <MessageSquare :size="17" /><RouterLink
+            ><div
+              v-for="c in chats"
+              :key="c.chatId"
+              class="row group rounded-lg border-none! hover:bg-muted"
+            >
+              <RouterLink
                 class="min-w-0 flex-1"
                 :to="'/projects/' + id + '/chat/' + c.chatId"
                 ><p class="truncate font-medium">{{ c.title }}</p>
-                <p class="muted truncate">{{ c.summary }}</p></RouterLink
+                <p class="muted truncate">{{ c.summary || "—" }}</p></RouterLink
               ><small>{{ date(c.createdAt) }}</small
-              ><button class="icon" @click="remove(c)"><Trash2 /></button>
+              ><ElPopover
+                trigger="click"
+                placement="bottom-end"
+                :show-arrow="false"
+                ><template #reference
+                  ><button
+                    class="icon md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                    :aria-label="t('projects.moreActions')"
+                  >
+                    <Ellipsis /></button></template
+                ><button class="item danger" @click="remove(c)">
+                  <Trash2 />{{ t("common.delete") }}
+                </button></ElPopover
+              >
             </div>
             <p v-if="!chats.length" class="muted p-14 text-center">
               {{ t("projects.emptyChatsHint") }}
@@ -339,7 +417,13 @@ async function remove(row: Source | Row) {
             :src="path + '/sources/' + preview.id"
             :alt="preview.name"
         /></ElDialog>
-        <ShareDialog v-if="share" :id="id" project @close="share = false" />
+        <ShareDialog
+          v-model:invite="invite"
+          v-if="share"
+          :id="id"
+          project
+          @close="share = false"
+        />
         <LibraryPicker
           v-if="pick"
           :limit="10"

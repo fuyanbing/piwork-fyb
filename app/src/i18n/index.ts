@@ -1,4 +1,4 @@
-import { ref, watchEffect } from "vue";
+import { computed, ref, watchEffect } from "vue";
 import { IntlMessageFormat } from "intl-messageformat";
 import zh from "./messages/zh.json";
 import en from "./messages/en.json";
@@ -12,6 +12,9 @@ export const locale = ref<"zh" | "en">(
 export const theme = ref(localStorage.getItem("theme") || "system");
 const system = matchMedia("(prefers-color-scheme: dark)");
 const dark = ref(system.matches);
+export const isDark = computed(
+  () => theme.value === "dark" || (theme.value === "system" && dark.value),
+);
 system.addEventListener("change", (e) => {
   dark.value = e.matches;
 });
@@ -20,10 +23,7 @@ watchEffect(() => {
     "NEXT_LOCALE=" + locale.value + "; Max-Age=31536000; Path=/; SameSite=Lax";
   document.documentElement.lang = locale.value;
   localStorage.setItem("theme", theme.value);
-  document.documentElement.classList.toggle(
-    "dark",
-    theme.value === "dark" || (theme.value === "system" && dark.value),
-  );
+  document.documentElement.classList.toggle("dark", isDark.value);
 });
 type Dictionary = { [key: string]: string | Dictionary };
 const formats = new Map<string, IntlMessageFormat>();

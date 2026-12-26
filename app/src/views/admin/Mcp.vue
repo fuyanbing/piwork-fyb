@@ -32,7 +32,7 @@ const blank = () => ({
   url: "",
   command: "",
   args: "",
-  transport: "http",
+  transport: "stdio",
   headers: "",
   env: "",
   enabled: true,
@@ -125,13 +125,14 @@ async function remove(s: Server) {
         <Plus />{{ tr("addServer") }}
       </button>
     </header>
-    <p class="muted mt-2 mb-6">{{ t("admin.mcpServicesDescription") }}</p>
+    <p class="muted mt-2">{{ t("admin.mcpServicesDescription") }}</p>
+    <p class="muted mt-2 mb-6">{{ tr("workspaceHint") }}</p>
     <State :loading="loading" :error="error" @retry="load"
       ><div class="panel">
         <h2 v-if="data.servers.length" class="panel-title">
           {{ tr("serverList") }}
         </h2>
-        <div v-if="!data.servers.length" class="py-24 text-center">
+        <div v-if="!data.servers.length" class="py-14 text-center">
           <Plug class="mx-auto mb-4" /><strong>{{ tr("emptyTitle") }}</strong>
           <p class="muted mt-2 mb-4">{{ tr("emptyDescription") }}</p>
           <button class="btn" @click="show()">
@@ -155,9 +156,12 @@ async function remove(s: Server) {
     ></State>
     <ElDialog
       v-model="editing"
+      width="512"
+      class="mcp-dialog"
       @closed="form = blank()"
       :title="tr(form.id ? 'editTitle' : 'createTitle')"
     >
+      <p class="dialog-description">{{ tr("dialogDescription") }}</p>
       <form class="grid gap-4" @submit.prevent="save">
         <label class="label"
           >{{ tr("fieldName")
@@ -170,19 +174,45 @@ async function remove(s: Server) {
         /></label>
         <label class="label"
           >{{ tr("fieldDescription")
-          }}<input class="field" v-model.trim="form.description"
+          }}<input
+            class="field"
+            v-model.trim="form.description"
+            :placeholder="tr('fieldDescriptionPlaceholder')"
         /></label>
-        <label class="label"
-          >{{ tr("fieldTransport")
-          }}<select class="field" v-model="form.transport">
-            <option value="http">{{ tr("transportHttp") }}</option>
-            <option value="stdio">{{ tr("transportStdio") }}</option>
-          </select></label
-        >
+        <fieldset>
+          <legend class="mb-2 font-medium">{{ tr("fieldTransport") }}</legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <label
+              v-for="v in ['Stdio', 'Http']"
+              :key="v"
+              class="cursor-pointer rounded-lg border p-3"
+              :class="
+                form.transport === v.toLowerCase() &&
+                'border-foreground bg-muted/50'
+              "
+            >
+              <input
+                type="radio"
+                class="mr-1"
+                v-model="form.transport"
+                :value="v.toLowerCase()"
+              />
+              {{ tr("transport" + v + "Title") }}
+              <p class="mt-1 text-xs text-muted-foreground">
+                {{ tr("transport" + v + "Description") }}
+              </p></label
+            >
+          </div>
+        </fieldset>
         <template v-if="form.transport === 'http'"
           ><label class="label"
             >{{ tr("fieldUrl")
-            }}<input class="field" v-model.trim="form.url" required type="url"
+            }}<input
+              class="field"
+              v-model.trim="form.url"
+              :placeholder="tr('fieldUrlPlaceholder')"
+              required
+              type="url"
           /></label>
           <label class="label"
             >{{ tr("fieldHeaders")
@@ -195,7 +225,11 @@ async function remove(s: Server) {
         <template v-else
           ><label class="label"
             >{{ tr("fieldCommand")
-            }}<input class="field" v-model.trim="form.command" required
+            }}<input
+              class="field"
+              v-model.trim="form.command"
+              :placeholder="tr('fieldCommandPlaceholder')"
+              required
           /></label>
           <label class="label"
             >{{ tr("fieldArgs")
@@ -214,12 +248,23 @@ async function remove(s: Server) {
             /></label
         ></template>
         <label
-          ><input type="checkbox" v-model="form.enabled" />
-          {{ tr("fieldEnabled") }}</label
+          class="flex items-center justify-between gap-3 rounded-lg border p-3"
         >
-        <button class="btn solid" :disabled="busy">
-          {{ tr(form.id ? "submitSave" : "submitCreate") }}
-        </button>
+          <span
+            >{{ tr("fieldEnabled")
+            }}<small class="mt-1 block text-xs text-muted-foreground">{{
+              tr("fieldEnabledHint")
+            }}</small></span
+          ><ElSwitch v-model="form.enabled"
+        /></label>
+        <div class="dialog-actions">
+          <button type="button" class="btn cancel" @click="editing = false">
+            {{ t("common.cancel") }}
+          </button>
+          <button class="btn solid" :disabled="busy">
+            {{ tr(form.id ? "submitSave" : "submitCreate") }}
+          </button>
+        </div>
       </form></ElDialog
     >
   </section>

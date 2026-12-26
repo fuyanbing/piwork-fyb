@@ -58,10 +58,10 @@ async function connect() {
 
 <template>
   <AuthLayout
-    ><h1 class="text-[30px] font-semibold tracking-tight">
+    ><h1 class="text-[30px] leading-9 font-semibold tracking-tight">
       {{ t(callback ? "desktopLogin.readyTitle" : "desktopLogin.title") }}
     </h1>
-    <p class="mt-3 mb-5 text-base text-[#8490aa]">
+    <p class="mt-3 text-base text-[#8490aa]">
       {{
         t(
           !valid

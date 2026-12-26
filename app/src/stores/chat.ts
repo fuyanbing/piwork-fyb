@@ -1,3 +1,4 @@
+import type { LibraryFile } from "../types/library";
 import { artifactReader, type Artifact } from "../api/artifacts";
 import { defineStore } from "pinia";
 import { reactive } from "vue";
@@ -21,6 +22,7 @@ type History = { chats: ChatSummary[]; hasMore: boolean };
 
 export const useChatStore = defineStore("chat", {
   state: () => ({
+    taskAttachments: [] as (File | LibraryFile)[],
     artifact: undefined as Artifact | undefined,
     chats: [] as ChatSummary[],
     messages: [] as ChatMessage[],

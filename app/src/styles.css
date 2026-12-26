@@ -30,23 +30,186 @@ a:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
-.el-dialog {
-  --el-dialog-width: min(490px, 94vw);
-  --el-dialog-border-radius: 18px;
+.el-overlay:has(.el-dialog) {
+  background: rgb(0 0 0 / 55%);
+}
+.el-overlay-dialog:has(.el-dialog) {
+  display: flex;
+  padding: 16px;
+  align-items: center;
+  justify-content: center;
+}
+.el-overlay .el-dialog {
+  --el-dialog-width: 448px;
+  --el-dialog-border-radius: 12px;
   --el-dialog-padding-primary: 24px;
-  max-width: 94vw;
-  max-height: 88dvh;
+  --el-dialog-bg-color: var(--card);
+  --el-dialog-box-shadow: none;
+  margin: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 32px);
   overflow: auto;
+  border: 1px solid var(--border);
+  color: var(--foreground);
 }
-.el-dialog .el-dialog__header {
-  padding-bottom: 20px;
+.el-overlay .el-dialog__header {
+  padding: 0 32px 24px 0;
+  line-height: 16px;
 }
-.el-dialog__title {
-  font-weight: 600;
+.el-overlay .el-dialog__title,
+.el-overlay .el-message-box__title {
+  font-weight: 500;
+  line-height: 16px;
+  font-size: 16px;
+  color: var(--foreground);
 }
-.el-dialog__body,
-.el-message-box {
+.el-overlay .el-dialog__headerbtn {
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.el-dialog .el-dialog__headerbtn:hover {
+  background-color: var(--muted);
+}
+.el-overlay .el-dialog__body,
+.el-overlay .el-message-box__content {
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  word-break: normal;
   overflow-wrap: anywhere;
+}
+.el-dialog .field {
+  border-radius: 6px;
+  min-height: 36px;
+  padding-block: 7px;
+}
+.el-dialog .label {
+  font-size: 14px;
+  gap: 8px;
+}
+.el-dialog.organization-dialog .label {
+  line-height: 14px;
+}
+.el-dialog.organization-dialog .field {
+  line-height: 20px;
+}
+.el-dialog .btn,
+.openai-admin .el-dialog .btn {
+  border-radius: 6px;
+}
+.el-overlay .el-dialog .btn.solid,
+.openai-admin .btn.solid {
+  border-radius: 999px;
+}
+.el-overlay.share-overlay .el-dialog .btn {
+  border-radius: 10px;
+}
+
+.el-dialog .el-dialog__footer,
+.dialog-actions,
+.el-message-box .el-message-box__btns {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.el-dialog .el-dialog__footer {
+  padding-top: 24px;
+}
+.dialog-actions .cancel {
+  background: transparent;
+  border-color: transparent;
+}
+.dialog-actions .cancel:hover {
+  background: var(--muted);
+}
+.el-dialog .dialog-description {
+  margin-top: -16px;
+  margin-bottom: 24px;
+  color: var(--muted-foreground);
+}
+.el-overlay.is-message-box {
+  background: rgb(0 0 0 / 80%);
+  backdrop-filter: blur(4px);
+}
+.el-overlay .el-message-box {
+  padding: 24px;
+  max-width: min(512px, calc(100% - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.el-message-box .el-message-box__header {
+  padding-bottom: 8px;
+}
+.el-message-box .el-message-box__btns {
+  padding-top: 24px;
+}
+.el-message-box .el-message-box__btns .el-button {
+  height: 36px;
+  margin: 0;
+  border-radius: 6px;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.el-message-box .el-message-box__btns .el-button--primary {
+  background: var(--foreground);
+  color: var(--background);
+}
+.el-message-box.destructive .el-button--primary {
+  background: var(--destructive);
+  color: white;
+}
+.el-overlay.search-overlay {
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+}
+.el-overlay.search-overlay .el-dialog {
+  padding: 0;
+  border-radius: 16px;
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 25%);
+  background: var(--background);
+}
+.search-overlay .el-dialog__header {
+  display: none;
+}
+.el-overlay.share-overlay {
+  background: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+.el-overlay.share-overlay .el-dialog,
+.el-overlay.invite-overlay .el-dialog {
+  border-radius: 22px;
+  box-shadow:
+    0 18px 55px rgb(0 0 0 / 16%),
+    0 2px 8px rgb(0 0 0 / 8%);
+}
+.el-overlay .el-dialog.task-dialog {
+  border-radius: 24px;
+  max-height: 85dvh;
+}
+.el-overlay .el-dialog.library-picker {
+  width: min(640px, 100%);
+  height: min(58dvh, 640px);
+  border-radius: 16px;
+}
+@media (min-width: 1024px) {
+  .el-overlay .el-dialog.library-picker {
+    width: min(40vw, 800px);
+  }
+}
+@media (max-width: 639px) {
+  .el-overlay .el-dialog.library-picker {
+    height: 70dvh;
+    padding: 16px;
+  }
+  .el-dialog .el-dialog__footer,
+  .dialog-actions,
+  .el-message-box .el-message-box__btns {
+    flex-direction: column-reverse;
+  }
 }
 .el-popper.el-popover {
   --el-popover-border-radius: 14px;
@@ -108,7 +271,7 @@ a:focus-visible {
     @apply mx-auto w-full max-w-[1120px] px-5 py-8 sm:px-9 lg:py-12;
   }
   .heading {
-    @apply text-[24px] font-semibold tracking-tight text-foreground;
+    @apply text-2xl font-semibold tracking-tight text-foreground;
   }
   .panel {
     @apply min-w-0 overflow-hidden rounded-[14px] border bg-card;

@@ -113,8 +113,8 @@ function change() {
 </script>
 <template>
   <AdminShell
-    ><section class="mx-auto max-w-[960px] md:pt-6">
-      <h1 class="heading mb-6">
+    ><section class="mx-auto max-w-[960px] md:pt-6 lg:pt-8">
+      <h1 class="heading">
         {{
           t(
             section === "profile"
@@ -128,7 +128,7 @@ function change() {
       <State :loading="loading" :error="error" @retry="load">
         <template v-if="data.profile && account">
           <template v-if="section === 'profile'">
-            <div class="flex flex-col items-center gap-2 my-9">
+            <div class="flex flex-col items-center gap-2 py-10">
               <img
                 v-if="account.image"
                 :src="account.image"
@@ -137,7 +137,7 @@ function change() {
               />
               <span
                 v-else
-                class="grid size-20 place-items-center rounded-full bg-muted text-xl"
+                class="grid size-20 place-items-center rounded-full bg-primary/10 text-3xl text-primary"
                 >{{ name[0]?.toUpperCase() }}</span
               >
               <input
@@ -163,7 +163,7 @@ function change() {
                 account.name || account.email.split("@")[0]
               }}</strong><span class="muted">{{ account.email }}</span>
             </div>
-            <section class="panel p-5">
+            <section class="rounded-xl border p-6">
               <h2 class="toolbar font-semibold mb-3 text-base">
                 {{ t("profile.account") }}
                 <button
@@ -176,10 +176,14 @@ function change() {
                   <Pencil />{{ t(editing ? "common.cancel" : "profile.edit") }}
                 </button>
               </h2>
-              <form class="row px-0!" @submit.prevent="save({ name })">
-                <User :size="17" /><span class="w-28">{{
-                  t("profile.name")
-                }}</span>
+              <form
+                class="row gap-4 px-0! py-5!"
+                @submit.prevent="save({ name })"
+              >
+                <User :size="17" /><span
+                  class="w-20 shrink-0 text-muted-foreground"
+                  >{{ t("profile.name") }}</span
+                >
                 <template v-if="editing"
                   ><input
                     class="field flex-1"
@@ -194,7 +198,7 @@ function change() {
                 <template v-else>{{ name }}</template>
               </form>
               <div
-                class="row px-0!"
+                class="row gap-4 px-0! py-5!"
                 v-for="([icon, key, value], i) in [
                   [Mail, 'email', account.email],
                   [
@@ -212,16 +216,16 @@ function change() {
                 ] as const"
                 :key="i"
               >
-                <component :is="icon" :size="17" /><span class="w-28">{{
-                  t("profile." + key)
-                }}</span
+                <component :is="icon" :size="17" /><span
+                  class="w-20 shrink-0 text-muted-foreground"
+                  >{{ t("profile." + key) }}</span
                 >{{ value }}
               </div>
             </section>
           </template>
           <form
             v-else-if="section === 'security'"
-            class="panel grid gap-5 p-6"
+            class="mt-8 grid gap-5 rounded-xl border p-6"
             @submit.prevent="change"
           >
             <p class="muted">{{ t("profile.passwordHint") }}</p>
@@ -255,7 +259,7 @@ function change() {
                 minlength="8"
             /></label>
             <button class="btn solid justify-self-start" :disabled="busy">
-              {{ t("common.saveChanges") }}
+              {{ t("profile.save") }}
             </button>
           </form>
           <Usage

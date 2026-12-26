@@ -3,8 +3,9 @@ import { computed, ref } from "vue";
 import { ElDialog, ElMessage, ElSwitch } from "element-plus";
 import {
   BrainCircuit,
-  Plus,
-  RefreshCw,
+  Eye,
+  EyeOff,
+  Settings2,
   Trash2,
   Search,
   Pencil,
@@ -95,6 +96,43 @@ const customDefaults = () => ({
   toolCall: true,
 });
 const form = ref(customDefaults());
+const showKey = ref(false);
+const customDisabled = computed(
+  () =>
+    busy.value ||
+    !form.value.endpoint ||
+    !form.value.apiKey ||
+    !form.value.modelId,
+);
+const defaultProvider = computed(
+  () =>
+    data.value.installed.find(
+      (p) => p.defaultModelId && p.credentialsConfigured,
+    ) ?? data.value.installed.find((p) => p.credentialsConfigured),
+);
+const windows = ref<Record<string, number>>({});
+const editingWindow = ref("");
+const invalidWindow = computed(() =>
+  Object.values(windows.value).some(
+    (v) => !Number.isInteger(v) || v < 1 || v > 10000000,
+  ),
+);
+function editWindow(model: Model) {
+  if (editingWindow.value === model.modelId) {
+    editingWindow.value = "";
+    return;
+  }
+  windows.value[model.modelId] ??= model.properties.contextSize || 128000;
+  editingWindow.value = model.modelId;
+}
+function tags(models: Model[]) {
+  return ["llm", "vision", "toolCall"]
+    .filter((k) =>
+      models.some((m) => (k === "llm" ? m.modelType === k : m.features?.[k])),
+    )
+    .map((k) => t("modelPlugins." + (k === "toolCall" ? "tools" : k)));
+}
+
 function image(p: Base) {
   return ["tongyi", "openrouter", "zhipuai", "deepseek"].includes(p.providerKey)
     ? "/images/model-providers/" + p.providerKey + ".svg"
@@ -115,6 +153,8 @@ function configure(p: Installed) {
         : f.default || "",
     ]),
   );
+  windows.value = {};
+  editingWindow.value = "";
   protocol.value = p.api || "";
   editing.value = p;
 }
@@ -187,6 +227,9 @@ async function save() {
   if (!p || busy.value) return;
   await patch(p, {
     credentials: credentials.value,
+    ...(Object.keys(windows.value).length
+      ? { contextWindows: windows.value }
+      : {}),
     ...(p.api && protocol.value !== p.api ? { api: protocol.value } : {}),
   });
   editing.value = undefined;
@@ -215,13 +258,10 @@ async function add(testOnly: boolean) {
   <section class="mx-auto max-w-[960px]">
     <header class="toolbar">
       <h1 class="heading flex-1">{{ t("modelPlugins.modelProviders") }}</h1>
-      <button class="btn" :title="t('dashboard.refresh')" @click="load">
-        <RefreshCw />
-      </button>
     </header>
     <p class="muted mt-2 mb-3">{{ t("modelPlugins.pageDescription") }}</p>
-    <button class="btn solid mb-6" @click="custom = true">
-      <Plus />{{ t("modelPlugins.customAdd") }}
+    <button class="btn solid mb-7" @click="custom = true">
+      {{ t("modelPlugins.customAdd") }}
     </button>
 
     <State :loading="loading" :error="error" @retry="load">
@@ -232,6 +272,13 @@ async function add(testOnly: boolean) {
               count: data.installed.length,
             })
           }}
+          <button
+            class="btn text-xs"
+            :disabled="!defaultProvider || busy"
+            @click="defaultProvider && configure(defaultProvider)"
+          >
+            <Settings2 />{{ t("modelPlugins.defaultModel") }}
+          </button>
         </h2>
         <div v-if="!data.installed.length" class="px-6 py-12 text-center">
           <BrainCircuit class="mx-auto size-7 text-muted-foreground" />
@@ -251,11 +298,7 @@ async function add(testOnly: boolean) {
             class="grid items-center gap-4 px-5 py-4 xl:grid-cols-[minmax(260px,1.4fr)_minmax(180px,.8fr)_auto]"
           >
             <div class="flex min-w-0 items-center gap-3">
-              <img
-                class="size-10 rounded-xl border p-1.5"
-                :src="image(p)"
-                alt=""
-              />
+              <img class="size-10 rounded-xl" :src="image(p)" alt="" />
               <div class="min-w-0">
                 <strong>{{ p.name }}</strong>
                 <span class="badge">{{ p.version }}</span>
@@ -383,7 +426,7 @@ async function add(testOnly: boolean) {
           </details>
         </article>
       </section>
-      <section class="panel mt-5 rounded-2xl! p-5">
+      <section class="mt-7 p-5">
         <header class="toolbar">
           <h2 class="mr-auto text-base font-semibold">
             {{ t("modelPlugins.discoverProviders") }}
@@ -402,11 +445,7 @@ async function add(testOnly: boolean) {
             :key="p.packageId"
           >
             <div class="flex items-center gap-3">
-              <img
-                class="size-10 rounded-xl border p-1.5"
-                alt=""
-                :src="image(p)"
-              />
+              <img class="size-10 rounded-xl" alt="" :src="image(p)" />
               <div>
                 <h3 class="font-medium">{{ p.name }}</h3>
                 <small class="text-muted-foreground"
@@ -418,6 +457,11 @@ async function add(testOnly: boolean) {
               </div>
             </div>
             <p class="muted mt-3 line-clamp-3">{{ p.description }}</p>
+            <div class="toolbar mt-3">
+              <span class="badge" v-for="tag in tags(p.models)" :key="tag">{{
+                tag
+              }}</span>
+            </div>
             <div class="mt-auto pt-4">
               <button
                 class="btn w-full"
@@ -439,22 +483,60 @@ async function add(testOnly: boolean) {
       :show-close="!busy"
       :close-on-press-escape="!busy"
     >
-      <template v-if="installing"
-        ><strong>{{ installing.name }} · {{ installing.version }}</strong>
-        <p class="muted my-4">{{ t("modelPlugins.installDescription") }}</p>
-        <p>
-          {{ t("modelPlugins.networkAccess") }}
-          {{ installing.networkHosts?.join(", ") }}
+      <template v-if="installing">
+        <p class="dialog-description">
+          {{ installing.name }} {{ installing.version }} ·
+          {{
+            t("modelPlugins.modelCount", { count: installing.models.length })
+          }}
         </p>
-        <button class="btn solid mt-5 w-full" :disabled="busy" @click="install">
+        <div class="grid gap-5 py-2">
+          <div class="flex items-start gap-3 rounded-xl border bg-muted/25 p-4">
+            <img
+              :src="image(installing)"
+              class="size-11 shrink-0 rounded-xl"
+              alt=""
+            />
+            <div class="min-w-0">
+              <p class="font-medium">{{ installing.name }}</p>
+              <p class="muted mt-1">{{ installing.description }}</p>
+              <div class="toolbar mt-3">
+                <span
+                  v-for="tag in tags(installing.models)"
+                  :key="tag"
+                  class="badge"
+                  >{{ tag }}</span
+                >
+              </div>
+            </div>
+          </div>
+          <p class="muted rounded-xl border bg-muted/25 px-4 py-3 leading-6">
+            {{ t("modelPlugins.installDescription") }}
+          </p>
+          <p class="text-xs text-muted-foreground">
+            {{ t("modelPlugins.networkAccess") }}
+            {{ installing.networkHosts?.join(", ") }}
+          </p>
+        </div></template
+      >
+      <template #footer>
+        <button class="btn" :disabled="busy" @click="installing = undefined">
+          {{ t("common.cancel") }}
+        </button>
+        <button class="btn solid" :disabled="busy" @click="install">
           {{
             t(busy ? "modelPlugins.installing" : "modelPlugins.installProvider")
           }}
-        </button></template
-      >
+        </button>
+      </template>
     </ElDialog>
     <ElDialog
       :model-value="!!editing"
+      width="960"
+      class="credentials"
+      :close-on-click-modal="!busy"
+      :close-on-press-escape="!busy"
+      :show-close="!busy"
       :title="editing?.name"
       @close="
         editing = undefined;
@@ -462,146 +544,357 @@ async function add(testOnly: boolean) {
       "
       destroy-on-close
     >
-      <form v-if="editing" @submit.prevent="save" class="grid gap-4">
-        <p v-if="!editing.credentialReadable" class="error">
-          {{ t("modelPlugins.credentialsUnreadableHint") }}
-        </p>
-        <p>
+      <form
+        v-if="editing"
+        @submit.prevent="save"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <p class="muted border-b px-6 pb-5">
           {{
             t(
               editing.credentialsConfigured
-                ? "modelPlugins.keepCurrentApiKey"
+                ? "modelPlugins.configuredDescription"
                 : "modelPlugins.unconfiguredDescription",
             )
           }}
         </p>
-        <label v-if="editing.api" class="label"
-          >{{ t("modelPlugins.customApi")
-          }}<select class="field" v-model="protocol">
-            <option
-              v-for="(key, value) in apiTypes"
-              :key="value"
-              :value="value"
-            >
-              {{ t("modelPlugins." + key) }}
-            </option>
-          </select></label
+        <div
+          class="grid min-h-0 flex-1 gap-6 overflow-auto p-6 md:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)] md:overflow-hidden"
         >
-        <p v-if="editing.defaultBaseUrl" class="muted">
-          {{ t("modelPlugins.defaultApiEndpoint") }} ·
-          {{ editing.defaultBaseUrl }}
-        </p>
-        <label
-          v-for="f in editing.credentialFields"
-          :key="f.variable"
-          class="label"
-          >{{ localize(f.label) }}
-          <input
-            class="field"
-            autocomplete="off"
-            v-model.trim="credentials[f.variable]"
-            :type="f.type === 'secret-input' ? 'password' : 'text'"
-            :placeholder="localize(f.placeholder)"
-            :required="
-              !editing.credentialReadable ||
-              (f.required && !editing.credentialsConfigured)
-            "
-        /></label>
-        <p class="muted">{{ t("modelPlugins.credentialsEncrypted") }}</p>
-        <button class="btn solid" :disabled="busy">
-          {{
-            t(busy ? "common.loading" : "modelPlugins.validateAndSaveApiKey")
-          }}
-        </button>
+          <section class="grid content-start gap-4 md:overflow-auto md:pr-2">
+            <h3 class="font-medium">
+              {{
+                t(
+                  editing.credentialsConfigured
+                    ? "modelPlugins.rotateApiKey"
+                    : "modelPlugins.addApiKey",
+                )
+              }}
+            </h3>
+            <p v-if="!editing.credentialReadable" class="error">
+              {{ t("modelPlugins.credentialsUnreadableHint") }}
+            </p>
+            <p class="muted text-xs">
+              {{
+                t(
+                  editing.credentialsConfigured
+                    ? "modelPlugins.keepCurrentApiKey"
+                    : "modelPlugins.apiEndpointProvided",
+                )
+              }}
+            </p>
+            <label v-if="editing.api" class="label"
+              >{{ t("modelPlugins.customApi")
+              }}<select class="field" v-model="protocol">
+                <option
+                  v-for="(key, value) in apiTypes"
+                  :key="value"
+                  :value="value"
+                >
+                  {{ t("modelPlugins." + key) }}
+                </option>
+              </select></label
+            >
+            <p v-if="editing.defaultBaseUrl" class="muted">
+              {{ t("modelPlugins.defaultApiEndpoint") }} ·
+              {{ editing.defaultBaseUrl }}
+            </p>
+            <label
+              v-for="f in editing.credentialFields"
+              :key="f.variable"
+              class="label"
+              >{{ localize(f.label) }}
+              <input
+                class="field"
+                autocomplete="off"
+                v-model.trim="credentials[f.variable]"
+                :type="f.type === 'secret-input' ? 'password' : 'text'"
+                :placeholder="localize(f.placeholder)"
+                :required="
+                  !editing.credentialReadable ||
+                  (f.required && !editing.credentialsConfigured)
+                "
+            /></label>
+            <p class="muted">{{ t("modelPlugins.credentialsEncrypted") }}</p>
+          </section>
+          <section class="flex min-h-0 min-w-0 flex-col max-md:max-h-[44dvh]">
+            <h3 class="mb-3 font-medium">
+              {{ t("modelPlugins.modelCatalog") }}
+            </h3>
+            <p v-if="invalidWindow" class="error" role="alert">
+              {{ t("modelPlugins.invalidContextWindow") }}
+            </p>
+            <ul class="min-h-0 flex-1 overflow-y-auto rounded-xl border">
+              <li
+                v-for="model in editing.models"
+                :key="model.modelId"
+                class="group flex items-center gap-3 border-b px-4 py-3 last:border-0"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium">
+                    {{ localize(model.label) || model.modelId }}
+                  </p>
+                  <p class="truncate text-xs text-muted-foreground">
+                    {{ model.modelId }}
+                    <template v-if="model.properties.contextSize"
+                      >·
+                      {{
+                        (
+                          windows[model.modelId] ?? model.properties.contextSize
+                        ).toLocaleString()
+                      }}
+                      {{ t("modelPlugins.context") }}</template
+                    >
+                  </p>
+                  <label
+                    v-if="editingWindow === model.modelId"
+                    class="label mt-3"
+                    >{{ t("modelPlugins.customContext")
+                    }}<input
+                      type="number"
+                      class="field"
+                      min="1"
+                      max="10000000"
+                      required
+                      v-model.number="windows[model.modelId]"
+                  /></label>
+                </div>
+                <button
+                  v-if="model.modelType === 'llm'"
+                  type="button"
+                  class="icon md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                  :aria-label="
+                    t('modelPlugins.editContextWindow', {
+                      model: model.modelId,
+                    })
+                  "
+                  @click="editWindow(model)"
+                >
+                  <Pencil />
+                </button>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <div class="dialog-actions border-t px-6 py-4">
+          <button
+            type="button"
+            class="btn"
+            @click="editing = undefined"
+            :disabled="busy"
+          >
+            {{ t("common.cancel") }}
+          </button>
+          <button class="btn solid" :disabled="busy || invalidWindow">
+            {{
+              t(busy ? "common.loading" : "modelPlugins.validateAndSaveApiKey")
+            }}
+          </button>
+        </div>
       </form></ElDialog
     >
     <ElDialog
       v-model="custom"
+      class="custom-model"
+      :close-on-press-escape="!busy"
+      :show-close="!busy"
+      width="672"
+      :close-on-click-modal="!busy"
       :title="t('modelPlugins.customAdd')"
-      @closed="form = customDefaults()"
+      @closed="
+        form = customDefaults();
+        showKey = false;
+      "
       destroy-on-close
     >
-      <form @submit.prevent="add(false)" class="grid gap-4">
-        <p class="muted">{{ t("modelPlugins.customDescription") }}</p>
-        <label class="label"
-          >{{ t("modelPlugins.customApi")
-          }}<select class="field" v-model="form.api">
-            <option
-              v-for="(key, value) in apiTypes"
-              :key="value"
-              :value="value"
-            >
-              {{ t("modelPlugins." + key) }}
-            </option>
-          </select></label
-        >
-        <label class="label"
-          >{{ t("modelPlugins.customEndpoint")
-          }}<input
-            class="field"
-            type="url"
-            required
-            v-model.trim="form.endpoint"
-        /></label>
-        <label class="label"
-          >{{ t("modelPlugins.customModelId")
-          }}<input class="field" required v-model.trim="form.modelId"
-        /></label>
-        <label class="label"
-          >{{ t("modelPlugins.customApiKey")
-          }}<input
-            class="field"
-            autocomplete="off"
-            type="password"
-            required
-            v-model.trim="form.apiKey"
-        /></label>
-        <details>
-          <summary>{{ t("modelPlugins.customAdvanced") }}</summary>
-          <div class="my-4 grid grid-cols-2 gap-3">
-            <label class="label"
-              >{{ t("modelPlugins.customContext")
-              }}<input
-                class="field"
-                type="number"
-                required
-                min="1"
-                max="10000000"
-                v-model.number="form.contextWindow" /></label
-            ><label class="label"
-              >{{ t("modelPlugins.customOutput")
-              }}<input
-                class="field"
-                type="number"
-                min="1"
-                required
-                :max="form.contextWindow"
-                v-model.number="form.maxTokens"
-            /></label>
+      <p class="dialog-description">
+        {{ t("modelPlugins.customDescription") }}
+      </p>
+      <form @submit.prevent="add(false)" class="flex min-h-0 flex-col">
+        <div class="grid gap-6 overflow-auto px-6 pb-6">
+          <label class="label"
+            >{{ t("modelPlugins.customApi")
+            }}<select class="field" v-model="form.api">
+              <option
+                v-for="(key, value) in apiTypes"
+                :key="value"
+                :value="value"
+              >
+                {{ t("modelPlugins." + key) }}
+              </option>
+            </select></label
+          >
+          <label class="label"
+            >{{ t("modelPlugins.customEndpoint")
+            }}<input
+              class="field"
+              type="url"
+              required
+              v-model.trim="form.endpoint"
+              :placeholder="
+                form.api === 'anthropic-messages'
+                  ? 'https://api.example.com'
+                  : 'https://api.example.com/v1'
+              "
+            />
+            <small class="text-xs font-normal text-muted-foreground">{{
+              t(
+                form.api === "anthropic-messages"
+                  ? "modelPlugins.customAnthropicEndpointHint"
+                  : "modelPlugins.customEndpointHint",
+              )
+            }}</small></label
+          >
+          <div class="label">
+            <label for="custom-key">{{ t("modelPlugins.customApiKey") }}</label>
+            <div class="flex gap-2">
+              <span class="relative min-w-0 flex-1"
+                ><input
+                  id="custom-key"
+                  class="field pr-10!"
+                  autocomplete="off"
+                  :type="showKey ? 'text' : 'password'"
+                  required
+                  v-model.trim="form.apiKey" />
+                <button
+                  type="button"
+                  class="icon absolute right-1 top-0.5"
+                  :aria-label="
+                    t(
+                      showKey
+                        ? 'modelPlugins.customHideKey'
+                        : 'modelPlugins.customShowKey',
+                    )
+                  "
+                  @click="showKey = !showKey"
+                >
+                  <EyeOff v-if="showKey" /><Eye v-else /></button></span
+              ><button
+                class="btn"
+                type="button"
+                :disabled="customDisabled"
+                @click="add(true)"
+              >
+                {{ t("modelPlugins.customTest") }}
+              </button>
+            </div>
           </div>
-          <div class="toolbar">
-            <label
-              ><input type="checkbox" v-model="form.vision" />
-              {{ t("modelPlugins.vision") }}</label
-            ><label
-              ><input type="checkbox" v-model="form.toolCall" />
-              {{ t("modelPlugins.tools") }}</label
-            ><label
-              ><input type="checkbox" v-model="form.reasoning" />
-              {{ t("modelPlugins.reasoning") }}</label
-            >
-          </div>
-        </details>
-        <div class="toolbar justify-end">
-          <button type="button" class="btn" :disabled="busy" @click="add(true)">
-            {{ t("modelPlugins.customTest") }}</button><button
-            class="btn solid"
+          <label class="label"
+            >{{ t("modelPlugins.customModelId")
+            }}<input
+              class="field"
+              required
+              v-model.trim="form.modelId"
+              :placeholder="t('modelPlugins.customModelPlaceholder')"
+          /></label>
+          <fieldset class="grid gap-4">
+            <legend class="mb-3 text-sm font-medium">
+              {{ t("modelPlugins.customAdvanced") }}
+            </legend>
+            <div class="toolbar gap-5">
+              <label class="flex items-center gap-2"
+                ><ElSwitch
+                  class="capability-switch"
+                  v-model="form.toolCall"
+                />{{ t("modelPlugins.tools") }}</label
+              >
+              <label class="flex items-center gap-2"
+                ><ElSwitch class="capability-switch" v-model="form.vision" />{{
+                  t("modelPlugins.vision")
+                }}</label
+              >
+              <label class="flex items-center gap-2"
+                ><ElSwitch
+                  class="capability-switch"
+                  v-model="form.reasoning"
+                />{{ t("modelPlugins.reasoning") }}</label
+              >
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <label class="label"
+                >{{ t("modelPlugins.customContext")
+                }}<input
+                  class="field"
+                  type="number"
+                  required
+                  min="1"
+                  max="10000000"
+                  v-model.number="form.contextWindow" /></label
+              ><label class="label"
+                >{{ t("modelPlugins.customOutput")
+                }}<input
+                  class="field"
+                  type="number"
+                  min="1"
+                  required
+                  :max="form.contextWindow"
+                  v-model.number="form.maxTokens"
+              /></label>
+            </div>
+            <p class="text-muted-foreground text-xs">
+              {{ t("modelPlugins.customLimitsHint") }}
+            </p>
+          </fieldset>
+        </div>
+        <div class="dialog-actions border-t px-6 py-4">
+          <button
+            type="button"
+            class="btn"
+            @click="custom = false"
             :disabled="busy"
           >
-            {{ t("modelPlugins.saveConfiguration") }}
+            {{ t("common.cancel") }}
+          </button>
+          <button class="btn solid" :disabled="customDisabled">
+            {{ t("admin.save") }}
           </button>
         </div>
       </form>
     </ElDialog>
   </section>
 </template>
+
+<style>
+.custom-model .el-switch.capability-switch {
+  height: 20px;
+}
+.el-dialog.custom-model .label {
+  line-height: 15px;
+}
+
+.el-overlay .el-dialog.custom-model {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  max-height: min(90dvh, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.el-overlay .custom-model .el-dialog__header {
+  padding: 24px 56px 8px 24px;
+}
+.custom-model .el-dialog__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.custom-model .dialog-description {
+  padding: 0 24px 16px;
+  margin: 0;
+}
+
+.el-overlay .el-dialog.credentials {
+  height: min(88dvh, 800px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.el-overlay .credentials .el-dialog__header {
+  padding: 20px 56px 8px 24px;
+}
+.credentials .el-dialog__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+</style>

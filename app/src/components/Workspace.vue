@@ -4,6 +4,8 @@ import { useRouter, useRoute } from "vue-router";
 import { ElDialog, ElPopover } from "element-plus";
 import {
   Search,
+  MessageCircle,
+  X,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -34,6 +36,33 @@ const collapsed = ref(localStorage.getItem("sidebar") === "collapsed"),
   mobile = ref(false),
   search = ref(false);
 const small = computed(() => collapsed.value && !mobile.value);
+const projectName = ref(""),
+  savingProject = ref(false);
+async function saveProject() {
+  if (!projectName.value.trim() || savingProject.value) return;
+  savingProject.value = true;
+  try {
+    await projects.saveProject(projectName.value.trim());
+  } finally {
+    savingProject.value = false;
+  }
+}
+const retry = ref(0),
+  highlight = ref(0),
+  searchInput = ref<HTMLInputElement>(),
+  results = ref<HTMLElement>();
+function move(step: number) {
+  if (!matches.value.length) return;
+  highlight.value =
+    (highlight.value + step + matches.value.length) % matches.value.length;
+  results.value
+    ?.querySelectorAll("a")
+    [highlight.value]?.scrollIntoView({ block: "nearest" });
+}
+function choose() {
+  if (searching.value || failed.value) return;
+  results.value?.querySelectorAll("a")[highlight.value]?.click();
+}
 const query = ref(""),
   matches = ref<ChatSummary[]>([]),
   searching = ref(false),
@@ -90,11 +119,12 @@ async function remove() {
   if (route.params.id === item.id) await router.replace("/");
   removing.value = undefined;
 }
-watch([search, query], ([open, q], _, cleanup) => {
+watch([search, query, retry], ([open, q], _, cleanup) => {
   if (!open) {
     query.value = "";
     return;
   }
+  highlight.value = 0;
   failed.value = false;
   searching.value = true;
   const ctl = new AbortController();
@@ -129,7 +159,10 @@ onMounted(() => {
   void projects.load();
   void chat.loadHistory().catch(report);
 });
-onUnmounted(() => window.removeEventListener("keydown", keys));
+onUnmounted(() => {
+  projects.closeDialog();
+  window.removeEventListener("keydown", keys);
+});
 </script>
 <template>
   <div class="openai-chat">
@@ -288,41 +321,141 @@ onUnmounted(() => window.removeEventListener("keydown", keys));
       <main class="min-h-0 flex-1 overflow-auto"><RouterView /></main>
     </section>
     <ElDialog
-      v-model="search"
-      :title="t('chatSearch.title')"
-      width="560"
+      :model-value="!!projects.dialog"
+      width="420"
+      :title="
+        t(
+          projects.dialog?.project
+            ? 'projects.renameTitle'
+            : 'projects.createTitle',
+        )
+      "
+      @open="projectName = projects.dialog?.project?.name || ''"
+      @close="projects.closeDialog()"
+      :close-on-click-modal="!savingProject"
+      :close-on-press-escape="!savingProject"
+      :show-close="!savingProject"
       destroy-on-close
     >
-      <input
-        class="field"
-        v-model.trim="query"
-        :placeholder="t('chatSearch.placeholder')"
-        maxlength="200"
-        autofocus
-      />
-      <div class="mt-4 max-h-[50dvh] overflow-auto">
-        <div class="muted p-3" v-if="searching || failed || !matches.length">
+      <p v-if="!projects.dialog?.project" class="dialog-description">
+        {{ t("projects.createDescription") }}
+      </p>
+      <form @submit.prevent="saveProject">
+        <label class="label py-2 leading-[14px]"
+          >{{ t("projects.nameLabel")
+          }}<input
+            class="field"
+            maxlength="128"
+            required
+            v-model="projectName"
+            :placeholder="t('projects.namePlaceholder')"
+        /></label>
+        <div class="dialog-actions mt-2">
+          <button
+            type="button"
+            class="btn cancel"
+            @click="projects.closeDialog()"
+            :disabled="savingProject"
+          >
+            {{ t("common.cancel") }}
+          </button>
+          <button
+            class="btn solid"
+            :disabled="!projectName.trim() || savingProject"
+          >
+            {{
+              t(
+                projects.dialog?.project
+                  ? "projects.saveAction"
+                  : "projects.createAction",
+              )
+            }}
+          </button>
+        </div>
+      </form>
+    </ElDialog>
+    <ElDialog
+      v-model="search"
+      :title="t('chatSearch.title')"
+      width="720"
+      modal-class="search-overlay"
+      :show-close="false"
+      @opened="searchInput?.focus()"
+      destroy-on-close
+    >
+      <div class="flex items-center gap-3 px-6 py-4">
+        <input
+          ref="searchInput"
+          class="h-8 flex-1 bg-transparent text-sm outline-none"
+          :aria-label="t('chatSearch.title')"
+          v-model="query"
+          :placeholder="t('chatSearch.placeholder')"
+          maxlength="200"
+          @keydown.down.prevent="move(1)"
+          @keydown.up.prevent="move(-1)"
+          @keydown.enter.prevent="choose"
+        />
+        <button
+          class="icon"
+          :aria-label="t('common.close')"
+          @click="search = false"
+        >
+          <X />
+        </button>
+      </div>
+      <div
+        ref="results"
+        class="h-[min(388px,60dvh)] overflow-auto px-4 pb-8"
+        :aria-busy="searching"
+      >
+        <div
+          class="muted py-12 text-center"
+          v-if="searching || failed || !matches.length"
+        >
           {{
             t(
               failed
                 ? "chatSearch.error"
                 : searching
                   ? "chatSearch.loading"
-                  : "chatSearch.empty",
+                  : query.trim()
+                    ? "chatSearch.empty"
+                    : "chatSearch.noHistory",
             )
           }}
+          <button v-if="failed" class="btn" @click="retry++">
+            {{ t("chatSearch.retry") }}
+          </button>
         </div>
-        <RouterLink
-          v-else
-          v-for="item in matches"
-          :key="item.id"
-          class="item flex-col items-start!"
-          :to="'/chat/' + item.id"
-          @click="search = false"
-          ><span class="w-full truncate">{{ item.title }}</span
-          ><small class="w-full truncate text-muted-foreground">{{
-            item.snippet
-          }}</small></RouterLink
+        <template v-else>
+          <p class="muted px-2 pt-3 pb-2">
+            {{ t(query.trim() ? "chatSearch.results" : "chatSearch.recent") }}
+          </p>
+          <RouterLink
+            v-for="(item, i) in matches"
+            :key="item.id"
+            class="flex min-h-12 items-center gap-4 rounded-lg px-3 py-3"
+            :class="i === highlight && 'bg-accent/60'"
+            :to="'/chat/' + item.id"
+            @mousemove="highlight = i"
+            @click="search = false"
+          >
+            <MessageCircle :size="16" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate">{{ item.title }}</p>
+              <p
+                v-if="item.snippet"
+                class="truncate text-xs text-muted-foreground"
+              >
+                {{ item.snippet }}
+              </p>
+            </div>
+            <span
+              v-if="item.sharedWithMe"
+              class="text-xs text-muted-foreground"
+              >{{ t("chatSearch.shared") }}</span
+            >
+          </RouterLink></template
         >
       </div></ElDialog
     >

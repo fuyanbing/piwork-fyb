@@ -23,7 +23,7 @@ import { useCommands } from "../composables/commands";
 import { useUploadLimit } from "../composables/uploadLimit";
 import ArtifactPanel from "../components/ArtifactPanel.vue";
 import Message from "../components/Message.vue";
-import ShareDialog from "../components/ShareDialog.vue";
+import ShareDialog, { type ShareInvite } from "../components/ShareDialog.vue";
 import LibraryPicker from "../components/LibraryPicker.vue";
 import { useChatStore } from "../stores/chat";
 import { useSessionStore } from "../stores/session";
@@ -37,6 +37,7 @@ import { t } from "../i18n";
 const chat = useChatStore(),
   projects = useProjects(),
   session = useSessionStore();
+const invite = ref<ShareInvite>();
 const router = useRouter(),
   route = useRoute();
 const { online, indicator, changed } = useCollaboration();
@@ -93,11 +94,24 @@ const visibleSources = computed(() =>
     (s.title + s.url).toLowerCase().includes(query.value.toLowerCase()),
   ),
 );
+async function selectProject(id: string) {
+  folders.value = false;
+  if (route.params.id) {
+    if (activeProject.value?.id === id) return;
+    const text = draft.value,
+      attachments = files.value;
+    await router.push("/");
+    draft.value = text;
+    files.value = attachments;
+  }
+  project.value = id;
+}
 function reset() {
   files.value = [];
   editing.value = "";
   project.value = "";
   sharing.value = false;
+  invite.value = undefined;
   picker.value = false;
   sources.value = [];
   query.value = "";
@@ -232,6 +246,12 @@ async function add(input: (File | LibraryFile)[]) {
     if (fileInput.value) fileInput.value.value = "";
   }
 }
+onMounted(() => {
+  if (!route.params.id && route.query.prompt && chat.taskAttachments.length) {
+    const attachments = chat.taskAttachments.splice(0);
+    return add(attachments).catch(report);
+  }
+});
 function paste(event: ClipboardEvent) {
   if (event.clipboardData?.files.length) {
     event.preventDefault();
@@ -451,7 +471,7 @@ async function fork() {
         class="mx-auto flex w-full max-w-[832px] flex-col items-center gap-2 px-4 pb-6 md:px-8"
         :class="
           empty &&
-          'absolute left-1/2 top-[35%] -translate-x-1/2 max-md:top-[30%] max-h-[75%]'
+          'absolute left-1/2 top-[calc(35%+6px)] -translate-x-1/2 max-md:top-[30%] max-h-[75%]'
         "
       >
         <button
@@ -707,14 +727,14 @@ async function fork() {
             </div>
           </div>
           <div
-            v-if="empty && !route.params.id"
-            class="relative z-0 mx-5 -mt-4 flex h-[60px] items-end rounded-b-2xl bg-[#f7f7f7] px-1.5 pb-1.5 dark:bg-muted"
+            v-if="empty"
+            class="relative z-0 mx-5 -mt-4 flex h-12 items-end rounded-b-2xl bg-[#f7f7f7] px-1.5 pb-1.5 dark:bg-muted"
           >
             <ElPopover
               v-model:visible="folders"
               trigger="click"
-              placement="bottom-start"
-              :width="266"
+              placement="top-start"
+              :width="288"
               :show-arrow="false"
             >
               <template #reference
@@ -729,12 +749,9 @@ async function fork() {
               >
               <div class="max-h-64 overflow-auto">
                 <button
-                  v-if="project"
+                  v-if="activeProject"
                   class="item"
-                  @click="
-                    project = '';
-                    folders = false;
-                  "
+                  @click="selectProject('')"
                 >
                   {{ t("chat.clearProjectSelection") }}
                 </button>
@@ -742,10 +759,7 @@ async function fork() {
                   v-for="p in projects.list"
                   :key="p.id"
                   class="item"
-                  @click="
-                    project = p.id;
-                    folders = false;
-                  "
+                  @click="selectProject(p.id)"
                 >
                   <Folder />{{ p.name }}
                 </button>
@@ -754,7 +768,8 @@ async function fork() {
                   @click="
                     async () => {
                       folders = false;
-                      project = (await projects.create()) || project;
+                      const next = await projects.create();
+                      if (next) selectProject(next);
                     }
                   "
                 >
@@ -826,7 +841,12 @@ async function fork() {
         >
       </div>
     </aside>
-    <ShareDialog v-if="sharing" :id="chat.chatId" @close="sharing = false" />
+    <ShareDialog
+      v-model:invite="invite"
+      v-if="sharing"
+      :id="chat.chatId"
+      @close="sharing = false"
+    />
     <LibraryPicker
       v-if="picker"
       :limit="5 - files.length"

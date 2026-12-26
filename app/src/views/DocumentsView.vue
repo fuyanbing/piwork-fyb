@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Folder,
+  Ellipsis,
   FolderPlus,
   FileText,
   Upload,
@@ -196,13 +197,15 @@ function view() {
 </script>
 <template>
   <section
-    class="page min-h-full max-w-[1180px] lg:pt-8!"
+    class="page min-h-full max-w-[1180px]! lg:px-12! lg:pt-8!"
     @dragover.prevent
     @drop.prevent="upload(Array.from($event.dataTransfer?.files || []))"
   >
-    <header class="toolbar mb-8">
+    <header class="toolbar mb-8 items-start!">
       <div class="mr-auto">
-        <h1 class="heading text-3xl!">{{ t("documents.title") }}</h1>
+        <h1 class="heading text-[32px]! leading-10!">
+          {{ t("documents.title") }}
+        </h1>
         <p class="muted mt-2">{{ t("documents.description") }}</p>
       </div>
       <button
@@ -241,7 +244,10 @@ function view() {
         :width="190"
       >
         <template #reference
-          ><button class="btn solid rounded-full!" :disabled="busy">
+          ><button
+            class="btn solid min-h-10! rounded-full! px-5!"
+            :disabled="busy"
+          >
             {{ t("documents.new") }}<Plus /></button
         ></template>
         <button
@@ -273,18 +279,18 @@ function view() {
         </button>
       </ElPopover>
     </header>
-    <nav class="toolbar mb-5">
+    <nav class="toolbar mb-9 gap-3">
       <button
         v-for="key in categories"
         :key="key"
-        class="rounded-full px-3 py-1.5"
+        class="rounded-full px-4 py-2 text-muted-foreground"
         :class="kind === key ? 'bg-muted font-semibold' : 'hover:bg-muted'"
         @click="kind = key"
       >
         {{ t("documents." + key) }}
       </button>
     </nav>
-    <div class="toolbar mb-4">
+    <div class="toolbar mb-4 text-lg font-semibold">
       <button @click="openFolder()">
         {{
           t(parent ? "documents.myFiles" : "documents.recent")
@@ -299,7 +305,7 @@ function view() {
       <div
         :class="
           grid
-            ? 'grid grid-cols-[repeat(auto-fill,minmax(214px,1fr))] gap-4'
+            ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
             : 'panel'
         "
       >
@@ -307,7 +313,7 @@ function view() {
           v-for="f in files"
           :key="f.id"
           :class="grid ? 'panel flex flex-col p-3' : 'row'"
-          class="group"
+          class="group relative"
         >
           <button
             class="flex min-w-0 flex-1 items-center gap-3"
@@ -316,7 +322,7 @@ function view() {
           >
             <div
               class="grid shrink-0 place-items-center rounded-xl bg-muted relative"
-              :class="grid ? 'h-32' : 'size-10'"
+              :class="grid ? 'h-36' : 'size-10'"
             >
               <small
                 v-if="grid && f.source === 'ai'"
@@ -344,7 +350,7 @@ function view() {
                 alt=""
               /><FileText v-else :size="grid ? 40 : 20" class="text-blue-500" />
             </div>
-            <div class="min-w-0 text-left">
+            <div class="min-w-0 text-left" :class="grid && 'pr-7'">
               <p class="truncate font-medium">{{ f.name }}</p>
               <small class="text-muted-foreground"
                 >{{ date(f.updatedAt) }}
@@ -356,34 +362,42 @@ function view() {
               >
             </div>
           </button>
-          <div class="flex justify-end" :class="grid && 'mt-2'">
+          <ElPopover placement="bottom-end" trigger="click" :show-arrow="false">
+            <template #reference
+              ><button
+                class="icon md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                :class="grid && 'absolute bottom-5 right-2'"
+                :aria-label="t('documents.itemActions', { name: f.name })"
+              >
+                <Ellipsis /></button
+            ></template>
             <button
-              class="icon"
+              class="item"
               @click="rename(f)"
               :title="t('documents.rename')"
             >
-              <PenLine />
+              <PenLine />{{ t("documents.rename") }}
             </button>
             <template v-if="f.kind === 'file'">
               <button
-                class="icon"
+                class="item"
                 @click="
                   moving = f;
                   destination = f.parentId;
                 "
                 :title="t('documents.move')"
               >
-                <FolderInput />
+                <FolderInput />{{ t("documents.move") }}
               </button>
               <a
-                class="icon"
+                class="item"
                 :href="'/api/library/' + f.id"
                 :title="t('documents.download')"
                 download
-                ><Download
-              /></a>
+                ><Download />{{ t("documents.download") }}</a
+              >
             </template>
-          </div>
+          </ElPopover>
         </article>
       </div>
       <div class="muted py-24 text-center" v-if="!files.length">

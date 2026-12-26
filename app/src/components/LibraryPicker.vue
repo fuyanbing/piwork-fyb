@@ -29,6 +29,7 @@ function enter(id: string | null) {
 </script>
 <template>
   <ElDialog
+    class="library-picker"
     :model-value="true"
     @close="$emit('close')"
     :title="t('chat.chooseLibraryFiles')"

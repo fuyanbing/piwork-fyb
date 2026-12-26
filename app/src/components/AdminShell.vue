@@ -127,7 +127,8 @@ watch(
     >
       <RouterLink
         to="/"
-        class="item mb-1 h-10 gap-3 font-medium text-foreground"
+        class="item h-10 gap-3 text-foreground"
+        :class="route.meta.admin ? 'mb-1' : 'mb-3'"
         ><ArrowLeft />{{ t("adminSidebar.backToApp") }}</RouterLink
       >
       <label
@@ -141,7 +142,9 @@ watch(
       /></label>
       <nav class="min-h-0 flex-1 overflow-y-auto pb-4">
         <section v-for="g in groups" :key="g.label" class="mt-4 first:mt-3">
-          <h3 class="mb-1.5 px-2 text-[13px] text-muted-foreground">
+          <h3
+            class="mb-1.5 px-2 text-[13px] font-medium leading-5 text-muted-foreground"
+          >
             {{ g.label }}
           </h3>
           <RouterLink
@@ -162,14 +165,33 @@ watch(
       <div v-if="route.meta.admin" class="py-2"><UserMenu /></div>
     </aside>
     <div class="min-w-0 flex-1 overflow-auto">
+      <header
+        v-if="route.meta.admin"
+        class="flex h-14 items-center gap-2 border-b bg-background px-4 md:hidden"
+      >
+        <button
+          class="icon"
+          :aria-label="t('admin.openManagementNavigation')"
+          @click="mobile = true"
+        >
+          <Menu />
+        </button>
+        <span class="text-sm font-medium">{{
+          t("admin.systemManagement")
+        }}</span>
+        <RouterLink to="/" class="ml-auto text-sm text-muted-foreground">{{
+          t("adminSidebar.backToApp")
+        }}</RouterLink>
+      </header>
       <button
+        v-else
         class="icon m-2 md:hidden!"
         :title="t('common.toggleSidebar')"
         @click="mobile = true"
       >
         <Menu />
       </button>
-      <main class="mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-8 md:px-10">
+      <main class="mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-8">
         <RouterView v-if="route.meta.admin" /><slot v-else />
       </main>
     </div>

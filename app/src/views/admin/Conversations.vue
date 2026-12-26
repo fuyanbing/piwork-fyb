@@ -75,7 +75,6 @@ if (typeof route.query.id === "string")
 <template>
   <header class="toolbar">
     <h1 class="heading mr-auto">{{ tr("heading") }}</h1>
-    <button class="btn" @click="load"><RefreshCw />{{ tr("refresh") }}</button>
   </header>
   <p class="muted mt-2 mb-6">{{ tr("description") }}</p>
   <div class="toolbar mb-4">
@@ -122,11 +121,9 @@ if (typeof route.query.id === "string")
         {{ v.name }}
       </option>
     </select>
-    <select class="field max-w-28" v-model="size">
-      <option v-for="v in [10, 20, 50]" :value="v" :key="v">
-        {{ t("conversations.perPage", { count: v }) }}
-      </option>
-    </select>
+    <button class="btn size-9 px-0!" :title="tr('refresh')" @click="load">
+      <RefreshCw />
+    </button>
   </div>
   <State :loading="loading" :error="error" @retry="load">
     <section class="panel overflow-auto!">
@@ -179,13 +176,23 @@ if (typeof route.query.id === "string")
       <p v-if="!data.items.length" class="muted p-12 text-center">
         {{ tr("empty") }}
       </p>
-      <Pager v-model="page" :total="data.total" :size="size" /></section
-  ></State>
+      <div class="flex flex-wrap items-center px-3">
+        <div class="min-w-0 flex-1">
+          <Pager v-model="page" :total="data.total" :size="size" />
+        </div>
+        <select class="field max-w-28" v-model="size">
+          <option v-for="v in [10, 20, 50]" :value="v" :key="v">
+            {{ t("conversations.perPage", { count: v }) }}
+          </option>
+        </select>
+      </div>
+    </section></State
+  >
   <ElDialog
     :model-value="!!detail"
     @close="detail = undefined"
     :title="detail?.record.title"
-    width="780"
+    width="760"
     ><template v-if="detail">
       <p class="mb-3">
         {{ detail.record.userEmail }} · {{ tr("readonly") }}

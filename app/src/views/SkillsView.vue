@@ -4,6 +4,9 @@ import { useRoute } from "vue-router";
 import { ElDialog, ElSwitch, ElMessage } from "element-plus";
 import {
   Blocks,
+  Upload,
+  Link,
+  Store,
   Search,
   Plus,
   FileText,
@@ -55,6 +58,13 @@ const enabled = ref("all"),
   detail = ref<Skill>(),
   entries = ref<Entry[]>([]),
   content = ref<{ content: string; encoding: string; mimeType: string }>();
+const methods = { Link, Archive: Upload, Marketplace: Store };
+const method = ref<keyof typeof methods>("Link");
+const counts = computed(() => {
+  const all = data.value.skills.length;
+  const enabled = data.value.skills.filter((s) => s.enabled !== false).length;
+  return { all, enabled, disabled: all - enabled };
+});
 const installing = ref(false),
   busy = ref(false),
   link = ref(""),
@@ -93,15 +103,26 @@ async function change(method: string, body: unknown) {
     busy.value = false;
   }
 }
-async function upload() {
-  const files = archive.value?.files;
+async function upload(files = archive.value?.files) {
+  if (busy.value) return;
+  if (
+    files?.length &&
+    (files.length !== 1 || !files[0].name.toLowerCase().endsWith(".zip"))
+  ) {
+    ElMessage.error(t("skills.onlyZipSupported"));
+    return;
+  }
   if (!files?.length) return;
   const form = new FormData();
   for (const f of Array.from(files)) {
     form.append("files", f);
     form.append("paths", f.webkitRelativePath || f.name);
   }
-  await change("POST", form);
+  try {
+    await change("POST", form);
+  } finally {
+    if (archive.value) archive.value.value = "";
+  }
 }
 async function inspect() {
   busy.value = true;
@@ -137,6 +158,8 @@ async function install() {
   }
 }
 async function discard() {
+  method.value = "Link";
+  selected.value = [];
   const token = preview.value?.token;
   preview.value = undefined;
   link.value = "";
@@ -174,14 +197,26 @@ async function read(entry: Entry) {
 }
 </script>
 <template>
-  <section :class="admin ? '' : 'page'">
+  <section
+    :class="admin ? 'mx-auto max-w-[960px]' : 'page max-w-[1152px] lg:pt-10!'"
+  >
     <header class="toolbar">
-      <h1 class="heading flex-1">
-        {{ t(admin ? "adminSidebar.skillManagement" : "skills.skill") }}
+      <h1
+        class="heading flex flex-1 items-center gap-2"
+        :class="!admin && 'text-3xl!'"
+      >
+        <Blocks v-if="!admin" class="size-9 rounded-lg bg-muted p-2" />
+        {{ t(admin ? "skills.enterpriseSkills" : "skills.skill") }}
       </h1>
       <button v-if="admin" class="btn solid" @click="installing = true">
         <Plus />{{ t("skills.installSkill") }}
       </button>
+      <label v-if="!admin" class="field flex max-w-md items-center gap-2"
+        ><Search :size="16" /><input
+          v-model="query"
+          class="w-full outline-none"
+          :placeholder="t('skills.searchSkillsFeaturesOrSources')"
+      /></label>
     </header>
     <p class="muted mt-2">
       {{
@@ -192,38 +227,51 @@ async function read(entry: Entry) {
         )
       }}
     </p>
-    <nav class="toolbar my-6 border-b pb-3">
-      <button
-        v-for="v in ['installed', 'catalog']"
-        :key="v"
-        class="btn border-0"
-        :class="tab === v && 'bg-muted!'"
-        @click="
-          tab = v;
-          category = '';
-        "
-      >
-        {{
-          t(
-            v === "installed"
-              ? admin
-                ? "skills.enterpriseSkills"
-                : "skills.enterpriseSkillList"
-              : "skills.discoverSkills",
-          )
-        }}
-      </button>
-      <span class="badge" v-if="tab === 'installed'">{{ list.length }}</span>
-      <select
-        class="field max-w-32"
-        v-if="admin && tab === 'installed'"
-        v-model="enabled"
-      >
-        <option value="all">{{ t("skills.all") }}</option>
-        <option value="enabled">{{ t("common.enabled") }}</option>
-        <option value="disabled">{{ t("skills.disabled") }}</option>
-      </select>
-      <label class="field ml-auto flex max-w-xs items-center gap-2"
+    <nav class="toolbar mt-9 mb-5 border-b pb-4">
+      <template v-if="admin">
+        <button
+          v-for="(count, key) in counts"
+          :key="key"
+          class="relative mr-3 flex items-center gap-2 py-2 text-sm"
+          :class="enabled === key ? 'font-medium' : 'text-muted-foreground'"
+          :aria-pressed="enabled === key"
+          @click="enabled = key"
+        >
+          {{ t(key === "enabled" ? "common.enabled" : "skills." + key)
+          }}<span class="rounded-full bg-muted px-2 py-0.5 text-xs">{{
+            count
+          }}</span
+          ><i
+            v-if="enabled === key"
+            class="absolute inset-x-0 -bottom-[17px] h-0.5 rounded-full bg-primary"
+          /></button
+      ></template>
+      <template v-else>
+        <button
+          v-for="v in ['installed', 'catalog']"
+          :key="v"
+          class="btn border-0"
+          :class="tab === v && 'bg-muted!'"
+          @click="
+            tab = v;
+            category = '';
+          "
+        >
+          {{
+            t(
+              v === "installed"
+                ? admin
+                  ? "skills.enterpriseSkills"
+                  : "skills.enterpriseSkillList"
+                : "skills.discoverSkills",
+            )
+          }}
+        </button>
+        <span class="badge" v-if="tab === 'installed'">{{ list.length }}</span>
+      </template>
+      <label
+        v-if="admin"
+        class="field ml-auto flex max-w-[280px] items-center gap-2"
         ><Search :size="16" /><input
           class="w-full outline-none"
           v-model="query"
@@ -252,7 +300,94 @@ async function read(entry: Entry) {
         catalog.load();
       "
     >
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div v-if="admin" class="panel overflow-x-auto!">
+        <table
+          class="data min-w-[760px]"
+          :aria-label="t('skills.enterpriseSkillList')"
+        >
+          <thead>
+            <tr>
+              <th
+                v-for="key in [
+                  'skills.skill',
+                  'skills.version',
+                  'skills.source',
+                  'common.status',
+                  'common.actions',
+                ]"
+                :key="key"
+              >
+                {{ t(key) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in list" :key="s.name">
+              <td>
+                <button
+                  class="flex max-w-sm items-center gap-3 text-left"
+                  @click="browse(s)"
+                >
+                  <Blocks :size="20" /><span class="min-w-0"
+                    ><strong class="block truncate">{{
+                      s.displayName || s.name
+                    }}</strong
+                    ><span class="muted block truncate">{{
+                      s.description
+                    }}</span></span
+                  >
+                </button>
+              </td>
+              <td>{{ s.version || "—" }}</td>
+              <td>{{ s.source }}</td>
+              <td>
+                <ElSwitch
+                  :aria-label="s.displayName || s.name"
+                  :model-value="s.enabled !== false"
+                  :disabled="busy"
+                  @change="
+                    (enabled) => change('PATCH', { name: s.name, enabled })
+                  "
+                />
+              </td>
+              <td>
+                <button
+                  v-if="s.source !== 'pi-package'"
+                  class="icon"
+                  :disabled="busy"
+                  :title="t('skills.uninstallSkill')"
+                  @click="remove(s)"
+                >
+                  <Trash2 />
+                </button>
+              </td>
+            </tr>
+            <tr v-if="!list.length">
+              <td colspan="5" class="text-center py-12!">
+                <p>
+                  {{
+                    t(
+                      query || enabled !== "all"
+                        ? "skills.noMatchingSkills"
+                        : "skills.noEnterpriseSkillsYet",
+                    )
+                  }}
+                </p>
+                <p class="muted mt-2">
+                  {{
+                    t(
+                      query || enabled !== "all"
+                        ? "skills.tryAnotherSearchTerm"
+                        : "skills.installViaArchiveOrLinkHint",
+                    )
+                  }}
+                </p>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <article
           v-for="s in list"
           :key="s.name"
@@ -268,23 +403,8 @@ async function read(entry: Entry) {
           <p class="muted line-clamp-3 flex-1">{{ s.description }}</p>
           <div class="toolbar">
             <small class="mr-auto">/{{ s.name }} {{ s.version }}</small>
-            <template v-if="installed(s) && admin && tab === 'installed'"
-              ><ElSwitch
-                :model-value="s.enabled !== false"
-                :disabled="busy"
-                @change="
-                  (enabled) => change('PATCH', { name: s.name, enabled })
-                " /><button
-                v-if="s.source !== 'pi-package'"
-                :disabled="busy"
-                class="icon"
-                :title="t('skills.uninstallSkill')"
-                @click="remove(s)"
-              >
-                <Trash2 /></button
-            ></template>
             <button
-              v-else-if="!installed(s) && session.profile?.role === 'admin'"
+              v-if="!installed(s) && session.profile?.role === 'admin'"
               class="btn"
               :disabled="busy"
               @click="change('POST', { catalogSkillName: s.name })"
@@ -300,7 +420,8 @@ async function read(entry: Entry) {
           </div>
         </article>
       </div>
-      <p class="muted panel py-24 text-center" v-if="!list.length">
+      <p class="muted panel py-20 text-center" v-if="!admin && !list.length">
+        <Blocks class="mx-auto mb-4 size-12 rounded-xl bg-muted p-3" />
         {{
           t(
             query || category
@@ -321,7 +442,7 @@ async function read(entry: Entry) {
       :model-value="!!detail"
       @close="detail = undefined"
       :title="detail?.displayName || detail?.name"
-      width="780"
+      width="896"
     >
       <p>{{ detail?.description }}</p>
       <div
@@ -357,52 +478,111 @@ async function read(entry: Entry) {
     >
     <ElDialog
       v-model="installing"
+      width="672"
+      :close-on-click-modal="!busy"
+      :show-close="!busy"
+      :close-on-press-escape="!busy"
       :title="t('skills.installSkill')"
       @closed="discard"
     >
-      <div class="grid gap-4">
-        <input
-          type="file"
-          hidden
-          ref="archive"
-          accept=".zip"
-          @change="upload"
-        />
-        <button class="btn" @click="archive?.click()" :disabled="busy">
-          {{ t("skills.chooseSkillArchive") }}
-        </button>
-        <input
-          class="field"
-          v-model.trim="link"
-          :placeholder="t('skills.installLinkPlaceholder')"
-          :disabled="!!preview"
-        />
+      <p class="dialog-description">
+        {{ t("skills.installDialogDescription") }}
+      </p>
+      <div
+        class="mb-5 flex gap-1 rounded-lg bg-muted p-1"
+        role="group"
+        :aria-label="t('skills.installMethodTabs')"
+      >
         <button
-          v-if="!preview"
-          class="btn"
-          :disabled="busy || !link"
-          @click="inspect"
+          v-for="(icon, key) in methods"
+          :key="key"
+          class="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-md py-2 text-sm"
+          :aria-pressed="method === key"
+          :class="
+            method === key ? 'bg-card shadow-sm' : 'text-muted-foreground'
+          "
+          :disabled="busy"
+          @click="method = key"
         >
-          {{ t("skills.inspectLink") }}
+          <component :is="icon" :size="16" />{{ t("skills.installTab" + key) }}
         </button>
-        <template v-else>
-          <label v-for="c in preview.candidates" :key="c.id" class="item"
-            ><input
-              v-model="selected"
-              type="checkbox"
-              :value="c.id"
-              :disabled="!!c.issue"
-            /><span>{{ c.name }} · {{ c.issue || c.description }}</span></label
-          >
+      </div>
+      <p
+        v-if="method === 'Marketplace'"
+        class="muted rounded-xl border border-dashed py-12 text-center"
+      >
+        {{ t("skills.marketplaceComingSoon") }}
+      </p>
+      <section v-else class="grid gap-3">
+        <div>
+          <h3 class="font-medium">
+            {{ t("skills.installFrom" + method + "Title") }}
+          </h3>
+          <p class="muted mt-1">
+            {{ t("skills.installFrom" + method + "Description") }}
+          </p>
+        </div>
+        <template v-if="method === 'Archive'">
+          <input
+            type="file"
+            hidden
+            ref="archive"
+            accept=".zip"
+            @change="upload()"
+          />
           <button
-            class="btn solid"
-            @click="install"
-            :disabled="busy || !selected.length"
+            class="rounded-xl border border-dashed p-10 hover:bg-muted"
+            @click="archive?.click()"
+            :disabled="busy"
+            @dragover.prevent
+            @drop.prevent="upload($event.dataTransfer?.files)"
           >
-            {{ t("skills.installSelected", { count: selected.length }) }}
-          </button>
+            <Upload class="mx-auto mb-3" />{{ t("skills.dropOrClickArchive")
+            }}<span class="muted mt-2 block">{{
+              t("skills.supportsZipUpTo15Mb")
+            }}</span>
+          </button></template
+        >
+        <template v-else>
+          <form class="flex gap-2" @submit.prevent="inspect">
+            <input
+              class="field min-w-0 flex-1"
+              v-model.trim="link"
+              :placeholder="t('skills.installLinkPlaceholder')"
+              :disabled="busy || !!preview"
+              required
+            />
+            <button v-if="!preview" class="btn solid" :disabled="busy || !link">
+              {{ t(busy ? "skills.inspecting" : "skills.inspectLink") }}
+            </button>
+            <button v-else class="btn" type="button" @click="discard">
+              {{ t("common.cancel") }}
+            </button>
+          </form>
+          <p class="text-xs text-muted-foreground">
+            {{ t("skills.installLinkHint") }}
+          </p>
+          <template v-if="preview">
+            <label v-for="c in preview.candidates" :key="c.id" class="item"
+              ><input
+                v-model="selected"
+                type="checkbox"
+                :value="c.id"
+                :disabled="!!c.issue"
+              /><span
+                >{{ c.name }} · {{ c.issue || c.description }}</span
+              ></label
+            >
+            <button
+              class="btn solid"
+              @click="install"
+              :disabled="busy || !selected.length"
+            >
+              {{ t("skills.installSelected", { count: selected.length }) }}
+            </button>
+          </template>
         </template>
-      </div></ElDialog
+      </section></ElDialog
     >
   </section>
 </template>

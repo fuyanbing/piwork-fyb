@@ -12,7 +12,8 @@ export async function confirmAction(title: string, details: string = title) {
   return ElMessageBox.confirm(details, title, {
     confirmButtonText: t("common.delete"),
     cancelButtonText: t("common.cancel"),
-    type: "warning",
+    customClass: "destructive",
+    showClose: false,
   }).then(
     () => true,
     () => false,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { ElDialog } from "element-plus";
-import { RefreshCw } from "lucide-vue-next";
+import { ElDrawer } from "element-plus";
+import { RefreshCw, Box } from "lucide-vue-next";
 import { useResource, request, confirmAction } from "../../composables/actions";
 import { date, t } from "../../i18n";
 import State from "../../components/State.vue";
@@ -18,7 +18,10 @@ type Instance = {
   status: string;
   expiresAt: string;
   lastRenewedAt: string;
-  runtimeConfig?: { cpuCores?: number; memoryMB?: number; workspace?: string };
+  runtimeConfig?: {
+    resource?: { cpuCores?: number; memoryMB?: number };
+    workspace?: string;
+  };
 };
 const path = "/api/admin/sandboxes";
 const page = ref(1),
@@ -92,6 +95,9 @@ async function action(s: Instance, action: string) {
   </div>
   <State :loading="loading" :error="error" @retry="load">
     <div class="panel overflow-auto!">
+      <h2 class="px-6 pt-5 text-sm font-medium">
+        {{ t("sandboxes.currentCount", { count: data.total }) }}
+      </h2>
       <table v-if="data.instances.length" class="data">
         <thead>
           <tr>
@@ -142,8 +148,8 @@ async function action(s: Instance, action: string) {
           </tr>
         </tbody>
       </table>
-      <p class="muted py-24 text-center" v-if="!data.instances.length">
-        {{ t("sandboxes.emptyTitle")
+      <p class="muted py-16 text-center" v-if="!data.instances.length">
+        <Box class="mx-auto mb-3" :size="28" /> {{ t("sandboxes.emptyTitle")
         }}<small class="block mt-2">{{
           t("sandboxes.emptyDescription")
         }}</small>
@@ -155,11 +161,13 @@ async function action(s: Instance, action: string) {
         :size="10"
       /></div
   ></State>
-  <ElDialog
+  <ElDrawer
+    size="min(520px,100%)"
     :model-value="!!detail"
     :title="t('sandboxes.detailsTitle')"
     @close="detail = undefined"
-    ><template v-if="detail">
+    ><template v-if="detail"
+      ><p class="muted mb-6">{{ t("sandboxes.detailsDescription") }}</p>
       <div
         class="row"
         v-for="(value, key) in {
@@ -167,8 +175,8 @@ async function action(s: Instance, action: string) {
           chatId: detail.chatId,
           image: detail.image,
           provider: detail.provider,
-          cpu: detail.runtimeConfig?.cpuCores,
-          memory: detail.runtimeConfig?.memoryMB,
+          cpu: detail.runtimeConfig?.resource?.cpuCores,
+          memory: detail.runtimeConfig?.resource?.memoryMB,
           colLastRenewed: date(detail.lastRenewedAt),
         }"
         :key="key"
@@ -181,6 +189,6 @@ async function action(s: Instance, action: string) {
         :to="{ path: '/admin/conversations', query: { id: detail.chatId } }"
         >{{ t("sandboxes.viewTask") }}</RouterLink
       ></template
-    ></ElDialog
+    ></ElDrawer
   >
 </template>

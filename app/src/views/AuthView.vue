@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthLayout from "../components/AuthLayout.vue";
-import { computed, ref } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-vue-next";
 
@@ -11,6 +11,8 @@ const route = useRoute(),
   router = useRouter(),
   session = useSessionStore();
 const register = computed(() => route.name === "register");
+const emailField = ref<HTMLInputElement>();
+onMounted(() => emailField.value?.focus());
 const email = ref(""),
   password = ref(""),
   error = ref(""),
@@ -48,7 +50,7 @@ async function submit() {
 }
 </script>
 <template>
-  <AuthLayout
+  <AuthLayout :class="{ registration: register }"
     ><h1
       class="text-[34px] font-semibold leading-tight tracking-tight sm:text-[38px]"
     >
@@ -61,7 +63,10 @@ async function submit() {
       <label class="grid gap-2 text-base text-[#8490aa]"
         >{{ t("common.email")
         }}<span class="relative"
-          ><Mail class="absolute left-4 top-4 size-[18px]" /><input
+          ><Mail
+            v-if="!register"
+            class="absolute left-4 top-4 size-[18px]" /><input
+            ref="emailField"
             v-model.trim="email"
             name="email"
             autofocus
@@ -69,12 +74,16 @@ async function submit() {
             autocomplete="email"
             class="field h-[50px] rounded-xl border-[#dbe1ec] bg-white pl-12 text-sm text-[#172033]"
             required
-            placeholder="you@company.com" /></span
+            :placeholder="
+              register ? 'you@someo.ne' : 'you@company.com'
+            " /></span
       ></label>
       <label class="grid gap-2 text-base text-[#8490aa]"
         >{{ t("auth.password")
         }}<span class="relative"
-          ><LockKeyhole class="absolute left-4 top-4 size-[18px]" /><input
+          ><LockKeyhole
+            v-if="!register"
+            class="absolute left-4 top-4 size-[18px]" /><input
             v-model="password"
             name="password"
             :autocomplete="register ? 'new-password' : 'current-password'"
@@ -99,7 +108,7 @@ async function submit() {
       >
         {{
           t(busy ? "common.loading" : register ? "auth.signUp" : "auth.signIn")
-        }}<ArrowRight :size="18" />
+        }}<ArrowRight v-if="!register" :size="18" />
       </button>
       <p v-if="register" class="text-center text-sm text-[#8490aa]">
         {{
@@ -121,3 +130,40 @@ async function submit() {
     </form></AuthLayout
   >
 </template>
+
+<style scoped>
+.registration h1 {
+  font-size: 32px;
+  line-height: 40px;
+}
+.registration h1 + p {
+  margin-top: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+.registration form {
+  margin-top: 20px;
+  gap: 16px;
+}
+.registration label {
+  font-size: 14px;
+  line-height: 14px;
+}
+.registration input {
+  height: 36px;
+  padding-left: 12px;
+  border-radius: 6px;
+}
+.registration button[type="button"] {
+  top: 0;
+  width: 36px;
+  height: 36px;
+}
+.registration button[type="submit"] {
+  height: 36px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 999px;
+}
+</style>

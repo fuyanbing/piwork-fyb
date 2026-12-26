@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { Plus, Building2, UsersRound, Pencil, Trash2 } from "lucide-vue-next";
+import {
+  UserCheck,
+  UserMinus,
+  Plus,
+  Building2,
+  UsersRound,
+  Pencil,
+  Trash2,
+} from "lucide-vue-next";
 import { ElDialog, ElSwitch } from "element-plus";
 import { useSessionStore } from "../../stores/session";
 import { request, confirmAction, useResource } from "../../composables/actions";
@@ -91,6 +99,32 @@ const action = computed(() =>
         : "organization.newDepartment",
     }[view.value],
   ),
+);
+const dialogInfo = computed(
+  () =>
+    ({
+      members: {
+        width: 520,
+        description: form.value.id
+          ? "members.updateMemberDetailsDepartmentAndRoleChanges"
+          : "members.addATeamMemberWhoCanSign",
+        submit: "members.addMember",
+      },
+      roles: {
+        width: 480,
+        description: form.value.id
+          ? "admin.updateTheNameAndDescriptionOfThis"
+          : "admin.afterCreatingACustomRoleAddMembers",
+        submit: "admin.createRole",
+      },
+      organization: {
+        width: 460,
+        description: form.value.id
+          ? "organization.updateDepartmentDetailsChangesSyncToThe"
+          : "organization.createADepartmentUnderTheSelectedParent",
+        submit: "organization.createDepartment",
+      },
+    })[view.value],
 );
 const matches = (q: string, ...s: unknown[]) =>
   s.join(" ").toLowerCase().includes(q.toLowerCase());
@@ -220,9 +254,10 @@ watch(view, () => {
 });
 </script>
 <template>
-  <header class="toolbar">
+  <header class="toolbar items-start!">
     <h1 class="heading flex-1">{{ title }}</h1>
     <input
+      v-if="view !== 'roles'"
       class="field max-w-64"
       v-model="search"
       type="search"
@@ -230,9 +265,7 @@ watch(view, () => {
         t(
           view === 'members'
             ? 'common.searchNameEmailOrDepartment'
-            : view === 'roles'
-              ? 'admin.searchRoles'
-              : 'organization.searchDepartments',
+            : 'organization.searchDepartments',
         )
       "
     />
@@ -262,7 +295,7 @@ watch(view, () => {
   <State :loading="loading" :error="error" @retry="load">
     <div
       v-if="view === 'organization'"
-      class="grid gap-4 md:grid-cols-[290px_1fr]"
+      class="grid gap-4 md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]"
     >
       <section class="panel">
         <h2 class="panel-title">{{ t("organization.organizationTree") }}</h2>
@@ -321,10 +354,18 @@ watch(view, () => {
       </section>
     </div>
     <template v-else-if="view === 'members'">
-      <div class="grid grid-cols-3 gap-4 mb-6">
-        <div v-for="[label, count] in counts" :key="label" class="panel p-4">
+      <div class="grid sm:grid-cols-3 gap-4 mb-6">
+        <div
+          v-for="([label, count], i) in counts"
+          :key="label"
+          class="panel relative p-5"
+        >
           <p class="muted">{{ label }}</p>
-          <strong class="text-2xl">{{ count }}</strong>
+          <strong class="text-2xl">{{ count }}</strong><span
+            class="absolute right-5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-xl"
+            :class="i === 1 ? 'bg-link/10 text-link' : 'bg-muted'"
+            ><component :is="[UsersRound, UserCheck, UserMinus][i]" :size="19"
+          /></span>
         </div>
       </div>
       <div class="panel overflow-auto!">
@@ -334,9 +375,8 @@ watch(view, () => {
               <th
                 v-for="key in [
                   'members.name',
-                  'common.email',
-                  'members.department',
                   'members.jobTitle',
+                  'members.department',
                   'members.role',
                   'members.accountStatus',
                   'common.actions',
@@ -353,14 +393,26 @@ watch(view, () => {
               :key="m.id"
             >
               <td>
-                {{ m.name || m.email.split("@")[0] }}
-                <span v-if="m.userId === session.user?.id" class="badge">{{
-                  t("members.currentAccount")
-                }}</span>
+                <div class="flex items-center gap-3">
+                  <span
+                    class="grid size-8 shrink-0 place-items-center rounded-full bg-link/10 font-medium text-link"
+                    >{{ (m.name || m.email)[0]?.toUpperCase() }}</span
+                  >
+                  <div>
+                    <span class="font-medium">{{
+                      m.name || m.email.split("@")[0]
+                    }}</span>
+                    <span
+                      v-if="m.userId === session.user?.id"
+                      class="badge ml-1"
+                      >{{ t("members.currentAccount") }}</span
+                    >
+                    <p class="text-xs text-muted-foreground">{{ m.email }}</p>
+                  </div>
+                </div>
               </td>
-              <td>{{ m.email }}</td>
-              <td>{{ m.departmentName || "—" }}</td>
               <td>{{ m.title || "—" }}</td>
+              <td>{{ m.departmentName || "—" }}</td>
               <td>{{ t("profile.roles." + m.role) }}</td>
               <td>
                 <ElSwitch
@@ -404,6 +456,12 @@ watch(view, () => {
     ></template>
     <div v-else class="grid gap-5 md:grid-cols-[260px_1fr]">
       <section class="panel p-2">
+        <input
+          class="field mb-3"
+          type="search"
+          :placeholder="t('admin.searchNameOrDescription')"
+          v-model="search"
+        />
         <button
           class="item w-full mb-1 py-3! text-left"
           :class="activeRole?.id === r.id && 'bg-muted'"
@@ -420,7 +478,7 @@ watch(view, () => {
           }}</small>
         </button>
       </section>
-      <section v-if="activeRole" class="panel p-5 min-h-[500px]">
+      <section v-if="activeRole" class="panel p-5 min-h-[640px]">
         <div class="toolbar">
           <h2 class="font-semibold text-lg">{{ activeRole.name }}</h2>
           <small class="badge">{{
@@ -518,8 +576,18 @@ watch(view, () => {
       </section>
     </div>
   </State>
-  <ElDialog v-model="editing" :title="action" @closed="form = blank()"
-    ><form class="grid gap-4" @submit.prevent="save">
+  <ElDialog
+    v-model="editing"
+    :width="dialogInfo.width"
+    class="organization-dialog"
+    :title="action"
+    @closed="form = blank()"
+    ><p class="dialog-description">{{ t(dialogInfo.description) }}</p>
+    <form
+      class="grid gap-4"
+      :class="view === 'members' && 'sm:grid-cols-2'"
+      @submit.prevent="save"
+    >
       <label class="label"
         >{{
           t(
@@ -529,10 +597,29 @@ watch(view, () => {
                 ? "admin.name"
                 : "organization.departmentName",
           )
-        }}<input required class="field" v-model.trim="form.name"
+        }}<input
+          required
+          class="field"
+          v-model.trim="form.name"
+          :placeholder="
+            t(
+              view === 'members'
+                ? 'members.forExampleAlexChen'
+                : view === 'roles'
+                  ? 'admin.forExampleSkillDeveloper'
+                  : 'organization.forExampleMarketing',
+            )
+          "
       /></label>
       <template v-if="view === 'members'">
         <label class="label"
+          >{{ t("members.jobTitle")
+          }}<input
+            class="field"
+            v-model="form.title"
+            :placeholder="t('members.optionalForExampleProductManager')"
+        /></label>
+        <label class="label col-span-full"
           >{{ t("common.email")
           }}<input
             required
@@ -541,7 +628,7 @@ watch(view, () => {
             class="field"
             v-model.trim="form.email"
         /></label>
-        <label v-if="!form.id" class="label"
+        <label v-if="!form.id" class="label col-span-full"
           >{{ t("members.initialPassword")
           }}<input
             required
@@ -550,10 +637,13 @@ watch(view, () => {
             autocomplete="new-password"
             v-model="form.password"
             minlength="6"
-        /></label>
-        <label class="label"
-          >{{ t("members.jobTitle") }}<input class="field" v-model="form.title"
-        /></label>
+            :placeholder="t('members.atLeast6Characters')"
+          />
+          <small class="text-xs font-normal text-muted-foreground">{{
+            t("members.theMemberCanSignInWithTheir")
+          }}</small></label
+        >
+
         <label class="label"
           >{{ t("members.department")
           }}<select class="field" v-model="form.departmentId">
@@ -573,7 +663,11 @@ watch(view, () => {
       >
       <label v-else-if="view === 'roles'" class="label"
         >{{ t("admin.description")
-        }}<textarea class="field" v-model="form.description" />
+        }}<textarea
+          class="field min-h-20"
+          v-model="form.description"
+          :placeholder="t('admin.optionalBrieflyDescribeWhatThisRoleIs')"
+        />
       </label>
       <template v-else>
         <label class="label"
@@ -598,21 +692,55 @@ watch(view, () => {
             <option :value="null">{{ t("organization.notSet") }}</option>
             <option v-for="m in data.members" :key="m.id" :value="m.id">
               {{ m.name || m.email }}
-            </option>
-          </select></label
-        > </template
-      ><button class="btn solid" :disabled="busy">
-        {{ t("common.saveChanges") }}
-      </button>
+            </option></select
+          ><small class="text-xs font-normal text-muted-foreground">{{
+            t("organization.selectADepartmentManagerFromTheMember")
+          }}</small></label
+        ></template
+      >
+      <div class="dialog-actions col-span-full mt-2">
+        <button type="button" class="btn cancel" @click="editing = false">
+          {{ t("common.cancel") }}
+        </button>
+        <button class="btn solid" :disabled="busy || !form.name.trim()">
+          {{ t(form.id ? "common.saveChanges" : dialogInfo.submit) }}
+        </button>
+      </div>
     </form></ElDialog
   >
   <ElDialog
     :model-value="!!role"
+    width="560"
     @close="role = undefined"
-    :title="t('admin.manageMembers')"
+    :title="role?.name"
   >
-    <template v-if="role"
-      ><input
+    <template v-if="role">
+      <p class="dialog-description">
+        {{ role.description || t("admin.noDescriptionYet") }}
+      </p>
+      <div class="mb-5 grid grid-cols-3 gap-3 rounded-xl border p-4">
+        <div
+          v-for="[label, value] in [
+            [
+              'common.type',
+              role.type === 'system'
+                ? t('admin.systemRoleType')
+                : t('admin.customRoleType'),
+            ],
+            [
+              'admin.members',
+              t('admin.memberCount', { count: role.memberIds.length }),
+            ],
+            ['admin.memberLimit', role.memberLimit ?? t('admin.unlimited')],
+          ] as const"
+          :key="label"
+        >
+          <p class="mb-1 text-xs text-muted-foreground">{{ t(label) }}</p>
+          {{ value }}
+        </div>
+      </div>
+      <h3 class="mb-3 font-medium">{{ t("admin.roleMembers") }}</h3>
+      <input
         class="field mb-3"
         :placeholder="t('common.searchMembers')"
         v-model="memberQuery"
@@ -625,8 +753,8 @@ watch(view, () => {
           )"
           :key="m.id"
           ><input type="checkbox" v-model="role.memberIds" :value="m.id" />{{
-            m.name || m.email
-          }}</label
+            m.name || m.email.split("@")[0]
+          }}<span class="muted min-w-0 truncate">{{ m.email }}</span></label
         >
       </div>
       <button

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { Search, RefreshCw, Trash2, Copy } from "lucide-vue-next";
+import { ref, computed, watch } from "vue";
 import { ElDialog } from "element-plus";
-import { useResource, request, copy } from "../composables/actions";
+import { useResource, request, copy, report } from "../composables/actions";
 import type { Participant } from "../types/chat";
 import { t, date } from "../i18n";
 import State from "./State.vue";
+export type ShareInvite = { id: string; url: string; expiresAt: string };
+const invite = defineModel<ShareInvite>("invite");
 const props = defineProps<{ id: string; project?: boolean }>();
 defineEmits<{ close: [] }>();
 const key = props.project ? "projectId" : "chatId";
@@ -22,7 +25,12 @@ const { data, error, loading, load } = useResource<{
 });
 const selected = ref<string[]>([]),
   filter = ref(""),
-  url = ref(""),
+  url = computed(() =>
+    invite.value?.id === props.id &&
+    Date.parse(invite.value.expiresAt) > Date.now()
+      ? invite.value.url
+      : "",
+  ),
   busy = ref(false);
 const members = computed(() =>
   data.value.members.filter(
@@ -34,26 +42,43 @@ const members = computed(() =>
         .includes(filter.value.toLowerCase()),
   ),
 );
+// Only the owner can mint links. Reuse the unexpired URL in this page instance.
+watch(
+  () => data.value.isOwner,
+  (owner) => {
+    if (owner && !url.value) void update("link").catch(report);
+  },
+  { once: true },
+);
 async function update(
   action: "add" | "remove" | "link" | "revoke",
   userId?: string,
 ) {
+  if (busy.value) return;
   busy.value = true;
   try {
     if (action === "add" || action === "link") {
-      const result = await request<{ token?: string }>(api, "POST", {
-        [key]: props.id,
-        memberIds: action === "add" ? selected.value : [],
-        regenerate: action === "link",
-      });
+      const result = await request<{ token?: string; inviteExpiresAt: string }>(
+        api,
+        "POST",
+        {
+          [key]: props.id,
+          memberIds: action === "add" ? selected.value : [],
+          regenerate: action === "link" && !!(data.value.invite || url.value),
+        },
+      );
       if (result.token)
-        url.value =
-          location.origin +
-          path +
-          "/" +
-          props.id +
-          "/join?t=" +
-          encodeURIComponent(result.token);
+        invite.value = {
+          id: props.id,
+          expiresAt: result.inviteExpiresAt,
+          url:
+            location.origin +
+            path +
+            "/" +
+            props.id +
+            "/join?t=" +
+            encodeURIComponent(result.token),
+        };
       selected.value = [];
     } else {
       await request(
@@ -65,7 +90,7 @@ async function update(
           }),
         "DELETE",
       );
-      if (!userId) url.value = "";
+      if (!userId) invite.value = undefined;
     }
     await load();
   } finally {
@@ -75,14 +100,16 @@ async function update(
 </script>
 <template>
   <ElDialog
+    width="520"
+    modal-class="share-overlay"
     :model-value="true"
     @close="$emit('close')"
     :title="
       t(project ? 'chat.shareDialog.projectTitle' : 'chat.shareDialog.title')
     "
   >
-    <State :loading="loading" :error="error" @retry="load">
-      <p class="muted">
+    <State :loading="loading && !data.isOwner" :error="error" @retry="load">
+      <p class="muted -mt-2 pr-8">
         {{
           t(
             project
@@ -92,12 +119,25 @@ async function update(
         }}
       </p>
       <section v-if="data.isOwner" class="mt-5 grid gap-3">
-        <input
-          v-model="filter"
-          class="field"
-          :placeholder="t('chat.shareDialog.searchMembers')"
-        />
-        <div class="max-h-40 overflow-y-auto">
+        <h3 class="font-semibold">{{ t("chat.shareDialog.pickMembers") }}</h3>
+        <label class="relative"
+          ><Search
+            :size="16"
+            class="absolute left-2.5 top-2.5 text-muted-foreground"
+          />
+          <input
+            v-model="filter"
+            class="field rounded-[10px]! pl-8!"
+            :placeholder="t('chat.shareDialog.searchMembers')"
+          />
+        </label>
+        <div class="-mt-1 max-h-36 overflow-y-auto rounded-[14px] border">
+          <p
+            v-if="!members.length"
+            class="px-3 py-4 text-[13px] text-muted-foreground"
+          >
+            {{ t("chat.shareDialog.noMembers") }}
+          </p>
           <label v-for="m in members" :key="m.userId" class="item"
             ><input type="checkbox" v-model="selected" :value="m.userId" />{{
               m.name || t("chat.memberFallback")
@@ -113,7 +153,14 @@ async function update(
         >
           {{ t("chat.shareDialog.addSelected", { count: selected.length }) }}
         </button>
-        <strong>{{ t("chat.shareDialog.currentCollaborators") }}</strong>
+        <h3 class="mt-2 font-semibold">
+          {{ t("chat.shareDialog.currentCollaborators") }}
+          <small
+            v-if="data.collaborators.length"
+            class="ml-2 text-muted-foreground"
+            >{{ data.collaborators.length }}</small
+          >
+        </h3>
         <div
           v-for="m in data.collaborators"
           :key="m.userId"
@@ -128,12 +175,26 @@ async function update(
             {{ t("chat.shareDialog.remove") }}
           </button>
         </div>
-        <p v-if="!data.collaborators.length" class="muted">
+        <p
+          v-if="!data.collaborators.length"
+          class="muted rounded-[14px] bg-muted/50 px-3 py-4"
+        >
           {{ t("chat.shareDialog.noCollaborators") }}
         </p>
-        <hr />
+        <hr class="-mx-6 mt-2 mb-1" />
         <strong>{{ t("chat.shareDialog.linkSection") }}</strong>
-        <p class="muted">
+        <div class="flex gap-2" v-if="url">
+          <input
+            class="field min-w-0 flex-1 font-mono text-xs"
+            :aria-label="t('chat.shareDialog.linkSection')"
+            :value="url"
+            @focus="($event.target as HTMLInputElement).select()"
+            readonly
+          /><button class="btn solid" @click="copy(url)">
+            <Copy />{{ t("chat.shareDialog.copyLink") }}
+          </button>
+        </div>
+        <p v-if="!url" class="muted text-xs">
           {{
             data.invite
               ? t("chat.shareDialog.activeLinkHint", {
@@ -142,8 +203,14 @@ async function update(
               : t("chat.shareDialog.linkOnceNote")
           }}
         </p>
-        <div class="toolbar">
-          <button class="btn" :disabled="busy" @click="update('link')">
+        <div class="toolbar justify-end">
+          <button
+            class="btn"
+            :class="data.invite ? 'border-none' : 'solid'"
+            :disabled="busy"
+            @click="update('link')"
+          >
+            <RefreshCw />
             {{
               t(
                 data.invite
@@ -157,15 +224,7 @@ async function update(
             :disabled="busy"
             @click="update('revoke')"
           >
-            {{ t("chat.shareDialog.revokeLink") }}
-          </button>
-        </div>
-        <div class="flex gap-2" v-if="url">
-          <input class="field" :value="url" readonly /><button
-            class="btn solid"
-            @click="copy(url)"
-          >
-            {{ t("common.copy") }}
+            <Trash2 />{{ t("chat.shareDialog.revokeLink") }}
           </button>
         </div>
       </section></State
