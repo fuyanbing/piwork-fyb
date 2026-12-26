@@ -65,8 +65,8 @@ Reference tree `main` at `c2d76c07`. The retained Next.js page components and ar
 | `/admin/models` | Provider cards, installation, credentials, context windows and custom endpoint dialog |
 | `/admin/organization` | Department tree and creation with a selected parent |
 | `/admin/organization?view=members` | Counts, member list and pagination |
-| `/admin/organization?view=permissions` | Role list and member, model and quota tabs |
-| `/admin/tools` | MCP empty state and HTTP or stdio configuration |
+| `/admin/organization?view=permissions` | Role list, member picker, single-member replacement, model and quota tabs |
+| `/admin/tools` | MCP empty state, HTTP and stdio cards, scrollable fields and fixed actions |
 | `/admin/tools?view=pi-plugins` | Installed packages, search services tab and catalog loading |
 | `/admin/data` | Planned features, matching the reference placeholder |
 | `/admin/conversations` | Record, filters and pagination |
@@ -83,6 +83,9 @@ Run `pnpm test:vue` to exercise the Vue workflows in Chromium. The browser tests
 - Press Ctrl+K, search for two conversations, use the arrows, then press Enter. Open a new project dialog on a narrow screen and dismiss it with Escape.
 - Check the task percentages against the distribution sum. Check department averages against recorded usage and switch between light and dark appearance.
 - Open a provider, inspect its network hosts and cancel. In the custom form check password visibility, validation, test and save separately. Use a disposable provider account to test external calls.
-- Check ZIP selection, switch back to the link tab, and dismiss the installer. The third-party tab carries the same coming-soon message as the reference.
+- Open a single-member role, select a replacement and cancel. Verify the original member is unchanged. Save a replacement only in a test workspace.
+- Check ZIP selection, then switch back to the link tab. Preview a multi-skill repository and verify no candidate is selected by default. Switching away should release the preview. The third-party tab carries the same coming-soon message as the reference.
+
+Sharing follows the original owner flow. Reopening a dialog reuses the unexpired link in memory. After refreshing the page, opening the dialog can rotate the active link and invalidate the old one. Use disposable project and chat records for this check.
 
 The remaining visual checks include populated lists, per-row menus, modal transitions, file thumbnails, typography and date formatting. The scheduled task quick prompt opens a prefilled conversation for review. Live paid model calls, optional package downloads, simultaneous collaborators, native desktop authorization and remote sandbox execution need separate integration testing. Repeat visual checks for other themes, screen sizes and languages before claiming exact parity.

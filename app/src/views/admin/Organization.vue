@@ -3,6 +3,9 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   UserCheck,
+  X,
+  Search,
+  Check,
   UserMinus,
   Plus,
   Building2,
@@ -65,7 +68,52 @@ const search = ref(""),
   busy = ref(false);
 const editing = ref(false),
   role = ref<Role>(),
-  memberQuery = ref("");
+  memberQuery = ref(""),
+  selecting = ref(false),
+  draftMembers = ref<string[]>([]);
+const visibleMembers = computed(() =>
+  data.value.members.filter((m) =>
+    matches(memberQuery.value.trim(), m.name, m.email, m.departmentName),
+  ),
+);
+const assignedMembers = computed(
+  () =>
+    role.value?.memberIds
+      .map((id) => data.value.members.find((m) => m.id === id))
+      .filter((m): m is Member => !!m) ?? [],
+);
+function pickMembers() {
+  memberQuery.value = "";
+  draftMembers.value = [...(role.value?.memberIds ?? [])];
+  selecting.value = true;
+}
+function toggleMember(id: string) {
+  if (role.value?.memberLimit === 1) draftMembers.value = [id];
+  else if (draftMembers.value.includes(id))
+    draftMembers.value = draftMembers.value.filter((m) => m !== id);
+  else draftMembers.value.push(id);
+}
+async function saveMembers(memberIds: string[]) {
+  const current = role.value;
+  if (!current || busy.value) return;
+  busy.value = true;
+  try {
+    const updated = await request<Role>(
+      "/api/admin/roles/" + current.id + "/members",
+      "PUT",
+      { memberIds },
+    );
+    const index = data.value.roles?.findIndex((r) => r.id === current.id);
+    if (view.value === "roles" && index >= 0) data.value.roles[index] = updated;
+    if (role.value?.id === current.id) {
+      role.value = updated;
+      selecting.value = false;
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
 const blank = () => ({
   id: "",
   name: "",
@@ -80,6 +128,7 @@ const blank = () => ({
   description: "",
 });
 const form = ref(blank());
+const nameInput = ref<HTMLInputElement>();
 const title = computed(() =>
   t(
     {
@@ -527,7 +576,7 @@ watch(view, () => {
             <button
               class="btn"
               @click="
-                memberQuery = '';
+                selecting = false;
                 role = { ...activeRole, memberIds: [...activeRole.memberIds] };
               "
             >
@@ -580,6 +629,7 @@ watch(view, () => {
     v-model="editing"
     :width="dialogInfo.width"
     class="organization-dialog"
+    @opened="nameInput?.focus()"
     :title="action"
     @closed="form = blank()"
     ><p class="dialog-description">{{ t(dialogInfo.description) }}</p>
@@ -600,6 +650,7 @@ watch(view, () => {
         }}<input
           required
           class="field"
+          ref="nameInput"
           v-model.trim="form.name"
           :placeholder="
             t(
@@ -698,12 +749,17 @@ watch(view, () => {
           }}</small></label
         ></template
       >
-      <div class="dialog-actions col-span-full mt-2">
+      <div
+        class="dialog-actions col-span-full mt-2"
+        :class="view === 'roles' && 'border-t pt-4'"
+      >
         <button type="button" class="btn cancel" @click="editing = false">
           {{ t("common.cancel") }}
         </button>
         <button class="btn solid" :disabled="busy || !form.name.trim()">
-          {{ t(form.id ? "common.saveChanges" : dialogInfo.submit) }}
+          <Plus v-if="!form.id" />{{
+            t(form.id ? "common.saveChanges" : dialogInfo.submit)
+          }}
         </button>
       </div>
     </form></ElDialog
@@ -714,11 +770,30 @@ watch(view, () => {
     @close="role = undefined"
     :title="role?.name"
   >
+    <template #header
+      ><div v-if="role" class="flex items-center gap-2">
+        <h2 class="truncate text-base font-medium leading-5">
+          {{ role.name }}
+        </h2>
+        <span
+          class="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+          >{{
+            t(
+              role.type === "system"
+                ? "admin.systemRoleType"
+                : "admin.customRoleType",
+            )
+          }}</span
+        >
+      </div></template
+    >
     <template v-if="role">
       <p class="dialog-description">
         {{ role.description || t("admin.noDescriptionYet") }}
       </p>
-      <div class="mb-5 grid grid-cols-3 gap-3 rounded-xl border p-4">
+      <div
+        class="mb-6 grid grid-cols-3 overflow-hidden rounded-[10px] border bg-muted/40"
+      >
         <div
           v-for="[label, value] in [
             [
@@ -731,44 +806,163 @@ watch(view, () => {
               'admin.members',
               t('admin.memberCount', { count: role.memberIds.length }),
             ],
-            ['admin.memberLimit', role.memberLimit ?? t('admin.unlimited')],
+            [
+              'admin.memberLimit',
+              role.memberLimit == null
+                ? t('admin.unlimited')
+                : t('admin.memberCount', { count: role.memberLimit }),
+            ],
           ] as const"
           :key="label"
+          class="min-w-0 px-3 py-2.5 first:pl-0"
         >
-          <p class="mb-1 text-xs text-muted-foreground">{{ t(label) }}</p>
-          {{ value }}
+          <p class="text-xs leading-[18px] text-muted-foreground">
+            {{ t(label) }}
+          </p>
+          <p class="mt-0.5 truncate font-medium leading-5">{{ value }}</p>
         </div>
       </div>
-      <h3 class="mb-3 font-medium">{{ t("admin.roleMembers") }}</h3>
-      <input
-        class="field mb-3"
-        :placeholder="t('common.searchMembers')"
-        v-model="memberQuery"
-      />
-      <div class="max-h-[45vh] overflow-auto">
-        <label
-          class="item"
-          v-for="m in data.members.filter((m) =>
-            matches(memberQuery, m.email, m.name),
-          )"
-          :key="m.id"
-          ><input type="checkbox" v-model="role.memberIds" :value="m.id" />{{
-            m.name || m.email.split("@")[0]
-          }}<span class="muted min-w-0 truncate">{{ m.email }}</span></label
+      <div class="flex items-center justify-between">
+        <h3 class="text-[15px] font-semibold leading-6">
+          {{ t("admin.roleMembers") }}
+        </h3>
+        <button
+          v-if="!selecting"
+          class="btn min-h-8! text-xs"
+          :disabled="busy"
+          @click="pickMembers"
         >
+          {{ t("admin.selectMembers") }}
+        </button>
       </div>
-      <button
-        class="btn solid mt-3"
-        :disabled="busy"
-        @click="
-          mutate(
-            'PUT',
-            { memberIds: role.memberIds },
-            '/' + role.id + '/members',
-          )
-        "
+      <div
+        class="mt-3 overflow-hidden rounded-[10px] border bg-card"
+        v-if="selecting"
       >
-        {{ t("common.saveChanges") }}
+        <div class="border-b p-2.5">
+          <p
+            v-if="role.memberLimit === 1"
+            class="px-1 pb-2 text-xs text-muted-foreground"
+          >
+            {{ t("admin.thisRoleAllowsExactlyOneMemberSaving") }}
+          </p>
+          <label class="relative block"
+            ><Search
+              :size="16"
+              class="absolute left-3 top-2.5 text-muted-foreground" />
+            <input
+              class="field pl-9!"
+              :placeholder="t('common.searchNameEmailOrDepartment')"
+              :aria-label="t('common.searchMembers')"
+              v-model="memberQuery"
+          /></label>
+        </div>
+        <div class="max-h-56 overflow-y-auto">
+          <button
+            v-for="m in visibleMembers"
+            :key="m.id"
+            class="item gap-2.5 px-3 py-2.5"
+            :class="draftMembers.includes(m.id) && 'bg-muted/50'"
+            :aria-pressed="draftMembers.includes(m.id)"
+            :disabled="busy"
+            @click="toggleMember(m.id)"
+          >
+            <span
+              class="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-medium"
+              >{{ (m.name || m.email)[0]?.toUpperCase() }}</span
+            >
+            <span class="min-w-0 flex-1"
+              ><span class="block truncate font-medium">{{
+                m.name || m.email.split("@")[0]
+              }}</span
+              ><span class="block truncate text-xs text-muted-foreground">{{
+                m.email
+              }}</span></span
+            >
+            <span
+              class="grid size-4 place-items-center rounded border"
+              :class="
+                draftMembers.includes(m.id) &&
+                'bg-primary text-primary-foreground'
+              "
+              ><Check v-if="draftMembers.includes(m.id)" :size="12"
+            /></span>
+          </button>
+          <p v-if="!visibleMembers.length" class="muted p-8 text-center">
+            {{ t("common.noMatchingMembers") }}
+          </p>
+        </div>
+        <div class="toolbar justify-end border-t px-3 py-2.5">
+          <span class="mr-auto text-[13px] text-muted-foreground">{{
+            role.memberLimit === 1
+              ? t(
+                  draftMembers.length
+                    ? "admin.oneMemberSelected"
+                    : "admin.noMemberSelected",
+                )
+              : t("admin.selectedMemberCount", { count: draftMembers.length })
+          }}</span>
+          <button
+            class="btn border-none"
+            :disabled="busy"
+            @click="selecting = false"
+          >
+            {{ t("common.cancel") }}
+          </button>
+          <button
+            class="btn solid"
+            :disabled="busy || !draftMembers.length"
+            @click="saveMembers(draftMembers)"
+          >
+            {{ t(busy ? "admin.saving" : "admin.save") }}
+          </button>
+        </div>
+      </div>
+      <ul v-else-if="assignedMembers.length" class="mt-3 grid gap-1.5">
+        <li
+          v-for="m in assignedMembers"
+          :key="m.id"
+          class="flex items-center gap-2.5 rounded-[10px] border py-1.5 pl-2.5 pr-2"
+        >
+          <span
+            class="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-medium"
+            >{{ (m.name || m.email)[0]?.toUpperCase() }}</span
+          >
+          <span class="min-w-0 flex-1"
+            ><span class="block truncate font-medium">{{
+              m.name || m.email.split("@")[0]
+            }}</span
+            ><span class="block truncate text-xs text-muted-foreground">{{
+              m.email
+            }}</span></span
+          >
+          <button
+            v-if="role.memberLimit !== 1"
+            class="icon size-7"
+            :disabled="busy"
+            :aria-label="t('admin.removeMember', { name: m.name || m.email })"
+            @click="saveMembers(role.memberIds.filter((id) => id !== m.id))"
+          >
+            <X />
+          </button>
+        </li>
+      </ul>
+      <p
+        v-else
+        class="muted mt-3 rounded-[10px] border border-dashed px-3 py-7 text-center"
+      >
+        {{
+          t(
+            role.memberLimit === 1
+              ? "admin.noSuperAdministratorAssignedYetSelectA"
+              : "admin.noMembersYetClickSelectMembersTo",
+          )
+        }}
+      </p>
+    </template>
+    <template #footer
+      ><button class="btn mt-1 rounded-full!" @click="role = undefined">
+        {{ t("admin.close") }}
       </button></template
     >
   </ElDialog>

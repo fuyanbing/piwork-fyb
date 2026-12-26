@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onBeforeUnmount } from "vue";
+import { parseSkillInstallLink } from "../../../server/lib/ai/skill-install-link";
 import { useRoute } from "vue-router";
 import { ElDialog, ElSwitch, ElMessage } from "element-plus";
 import {
   Blocks,
+  CircleCheck,
   Upload,
-  Link,
-  Store,
   Search,
   Plus,
   FileText,
@@ -58,8 +58,8 @@ const enabled = ref("all"),
   detail = ref<Skill>(),
   entries = ref<Entry[]>([]),
   content = ref<{ content: string; encoding: string; mimeType: string }>();
-const methods = { Link, Archive: Upload, Marketplace: Store };
-const method = ref<keyof typeof methods>("Link");
+const methods = ["Link", "Archive", "Marketplace"] as const;
+const method = ref<(typeof methods)[number]>("Link");
 const counts = computed(() => {
   const all = data.value.skills.length;
   const enabled = data.value.skills.filter((s) => s.enabled !== false).length;
@@ -71,6 +71,7 @@ const installing = ref(false),
   preview = ref<Preview>(),
   selected = ref<string[]>([]),
   archive = ref<HTMLInputElement>();
+const recognized = computed(() => parseSkillInstallLink(link.value));
 const installed = (s: Skill) =>
   data.value.skills.some((row) => row.name === s.name);
 const list = computed(() =>
@@ -125,15 +126,17 @@ async function upload(files = archive.value?.files) {
   }
 }
 async function inspect() {
+  if (busy.value || !recognized.value || preview.value) return;
   busy.value = true;
   try {
     preview.value = await request<Preview>(api + "/install", "POST", {
       action: "preview",
       installUrl: link.value,
     });
-    selected.value = preview.value.candidates
+    const eligible = preview.value.candidates
       .filter((c) => !c.issue)
       .map((c) => c.id);
+    selected.value = eligible.length === 1 ? eligible : [];
   } finally {
     busy.value = false;
   }
@@ -157,13 +160,21 @@ async function install() {
     busy.value = false;
   }
 }
+function switchMethod(key: typeof method.value) {
+  if (busy.value || key === method.value) return;
+  void discard();
+  method.value = key;
+}
+onBeforeUnmount(() => {
+  void discard();
+});
 async function discard() {
-  method.value = "Link";
   selected.value = [];
   const token = preview.value?.token;
   preview.value = undefined;
   link.value = "";
-  if (token) await request(api + "/install", "DELETE", { token });
+  if (token)
+    await request(api + "/install", "DELETE", { token }).catch(() => undefined);
 }
 async function remove(s: Skill) {
   if (
@@ -478,47 +489,61 @@ async function read(entry: Entry) {
     >
     <ElDialog
       v-model="installing"
+      class="skill-installer"
       width="672"
       :close-on-click-modal="!busy"
       :show-close="!busy"
       :close-on-press-escape="!busy"
       :title="t('skills.installSkill')"
-      @closed="discard"
+      @closed="
+        method = 'Link';
+        discard();
+      "
     >
       <p class="dialog-description">
         {{ t("skills.installDialogDescription") }}
       </p>
       <div
-        class="mb-5 flex gap-1 rounded-lg bg-muted p-1"
-        role="group"
+        class="mb-5 flex w-fit max-w-full shrink-0 gap-1 rounded-full border bg-card p-1"
+        role="tablist"
         :aria-label="t('skills.installMethodTabs')"
       >
         <button
-          v-for="(icon, key) in methods"
+          v-for="key in methods"
           :key="key"
-          class="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-md py-2 text-sm"
-          :aria-pressed="method === key"
+          class="min-h-8 rounded-full px-2 sm:px-4 text-sm font-medium transition-colors"
+          role="tab"
+          :aria-selected="method === key"
           :class="
-            method === key ? 'bg-card shadow-sm' : 'text-muted-foreground'
+            method === key
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
           "
           :disabled="busy"
-          @click="method = key"
+          @click="switchMethod(key)"
         >
-          <component :is="icon" :size="16" />{{ t("skills.installTab" + key) }}
+          {{ t("skills.installTab" + key) }}
         </button>
       </div>
       <p
         v-if="method === 'Marketplace'"
-        class="muted rounded-xl border border-dashed py-12 text-center"
+        class="muted rounded-xl border border-dashed py-12 text-center overflow-y-auto"
       >
         {{ t("skills.marketplaceComingSoon") }}
       </p>
-      <section v-else class="grid gap-3">
+      <section v-else class="grid gap-3 overflow-y-auto">
         <div>
           <h3 class="font-medium">
             {{ t("skills.installFrom" + method + "Title") }}
           </h3>
-          <p class="muted mt-1">
+          <p
+            class="text-muted-foreground"
+            :class="
+              method === 'Link'
+                ? 'mt-3 text-sm leading-5'
+                : 'mt-1 text-[13px] leading-5'
+            "
+          >
             {{ t("skills.installFrom" + method + "Description") }}
           </p>
         </div>
@@ -548,19 +573,43 @@ async function read(entry: Entry) {
             <input
               class="field min-w-0 flex-1"
               v-model.trim="link"
+              inputmode="url"
+              :aria-label="t('skills.installFromLinkTitle')"
               :placeholder="t('skills.installLinkPlaceholder')"
               :disabled="busy || !!preview"
               required
             />
-            <button v-if="!preview" class="btn solid" :disabled="busy || !link">
+            <button
+              v-if="!preview"
+              class="btn solid"
+              :disabled="busy || !recognized"
+            >
               {{ t(busy ? "skills.inspecting" : "skills.inspectLink") }}
             </button>
             <button v-else class="btn" type="button" @click="discard">
               {{ t("common.cancel") }}
             </button>
           </form>
-          <p class="text-xs text-muted-foreground">
-            {{ t("skills.installLinkHint") }}
+          <p
+            class="flex items-center gap-1.5 text-xs text-muted-foreground"
+            aria-live="polite"
+          >
+            <CircleCheck v-if="recognized" :size="14" />
+            {{
+              recognized
+                ? t("skills.linkRecognized", {
+                    type: t(
+                      recognized.kind === "github-repo"
+                        ? "skills.linkTypeGithubRepo"
+                        : "skills.linkTypeZip",
+                    ),
+                  })
+                : t(
+                    link
+                      ? "skills.linkTypeUnrecognized"
+                      : "skills.installLinkHint",
+                  )
+            }}
           </p>
           <template v-if="preview">
             <label v-for="c in preview.candidates" :key="c.id" class="item"

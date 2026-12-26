@@ -889,15 +889,40 @@ test("skill installer separates link, ZIP and marketplace without submitting on 
   await page.getByRole("button", { name: "安装 Skill" }).click();
   const dialog = page.locator(".el-dialog:visible");
   await expect(dialog).toHaveCSS("width", "672px");
-  await dialog.getByRole("button", { name: "压缩包", exact: true }).click();
+  await dialog.getByRole("tab", { name: "压缩包", exact: true }).click();
   await expect(dialog.locator("input[type=file]")).toHaveAttribute(
     "accept",
     ".zip",
   );
-  await dialog.getByRole("button", { name: "第三方市场" }).click();
+  await dialog.getByRole("tab", { name: "第三方市场" }).click();
   await expect(dialog).toContainText("即将上线");
-  await dialog.getByRole("button", { name: "链接", exact: true }).click();
-  await expect(dialog.getByRole("textbox")).toHaveValue("");
+  await dialog.getByRole("tab", { name: "链接", exact: true }).click();
+  const url = dialog.getByRole("textbox");
+  await expect(url).toHaveValue("");
+  const inspect = dialog.getByRole("button", { name: "解析链接" });
+  await url.fill("https://example.test/readme");
+  await expect(inspect).toBeDisabled();
+  await url.fill("https://github.com/example/skills");
+  await expect(inspect).toBeEnabled();
+  await page.route("**/api/admin/skills/install", (route) =>
+    route.fulfill({
+      json: {
+        token: "test-preview",
+        candidates: [
+          { id: "1", name: "Skill A" },
+          { id: "2", name: "Skill B" },
+        ],
+      },
+    }),
+  );
+  await inspect.click();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+  await expect(dialog.locator("input:checked")).toHaveCount(0);
+  const discarded = page.waitForRequest(
+    (r) => r.url().endsWith("/skills/install") && r.method() === "DELETE",
+  );
+  await dialog.getByRole("tab", { name: "压缩包", exact: true }).click();
+  expect((await discarded).postDataJSON()).toEqual({ token: "test-preview" });
 });
 
 test("scheduled task attachments follow the prompt once and are not auto-sent", async ({
@@ -1091,4 +1116,72 @@ test("a project owner can reopen an invitation and revoke it without minting ano
   ).toBeEnabled();
   expect(active).toBe(false);
   expect(creates).toBe(1);
+});
+
+test("single-member role selection replaces the member only after saving", async ({
+  page,
+}) => {
+  await workspace(page);
+  const role = {
+    id: projectId,
+    name: "Reviewers",
+    type: "system",
+    memberLimit: 1,
+    memberIds: [user.id],
+    description: "Limited",
+  };
+  const other = {
+    id: "user2",
+    name: "Morgan",
+    email: "second@example.test",
+    departmentName: "QA",
+  };
+  let updates = 0;
+  await page.route("**/api/admin/roles", (route) =>
+    route.fulfill({ json: { roles: [role], members: [user, other] } }),
+  );
+  await page.route("**/api/admin/roles/*/members", (route) => {
+    updates++;
+    expect(route.request().postDataJSON()).toEqual({ memberIds: [other.id] });
+    return route.fulfill({ json: { ...role, memberIds: [other.id] } });
+  });
+  await page.goto("/admin/organization?view=permissions");
+  await page.getByRole("button", { name: "管理成员", exact: true }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog.getByText(user.email)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /移出成员/ })).toHaveCount(0);
+  await dialog.getByText("选择成员", { exact: true }).click();
+  await dialog.getByRole("textbox").fill("QA");
+  await dialog.getByText("Morgan", { exact: true }).click();
+  expect(updates).toBe(0);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByText(other.email)).toBeVisible();
+  expect(updates).toBe(1);
+});
+
+test("MCP transport cards keep fields separate and actions visible on short screens", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.route("**/api/admin/mcp-servers", (route) =>
+    route.fulfill({ json: { servers: [] } }),
+  );
+  await page.goto("/admin/tools");
+  await page
+    .locator("header")
+    .getByRole("button", { name: "新增服务" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("input").first()).toBeFocused();
+  await dialog.getByRole("button", { name: /http/i }).click();
+  await expect(dialog.locator("input[type=url]")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "创建服务" }),
+  ).toBeInViewport();
+  await dialog.getByRole("button", { name: /stdio/i }).click();
+  await expect(dialog.locator("input[type=url]")).toHaveCount(0);
+  await expect(dialog.locator("textarea")).toHaveCount(2);
+  await expect(dialog.getByRole("button", { name: "取消" })).toBeInViewport();
 });

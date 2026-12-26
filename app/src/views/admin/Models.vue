@@ -859,7 +859,7 @@ async function add(testOnly: boolean) {
   height: 20px;
 }
 .el-dialog.custom-model .label {
-  line-height: 15px;
+  line-height: 14px;
 }
 
 .el-overlay .el-dialog.custom-model {

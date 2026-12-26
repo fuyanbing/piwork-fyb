@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { ElSwitch, ElDialog } from "element-plus";
-import { Plus, Pencil, Trash2, Plug } from "lucide-vue-next";
+import { Plus, Pencil, Trash2, Plug, Terminal, Globe } from "lucide-vue-next";
 import State from "../../components/State.vue";
 import { useResource, request, confirmAction } from "../../composables/actions";
 import { t } from "../../i18n";
@@ -38,6 +38,8 @@ const blank = () => ({
   enabled: true,
 });
 const form = ref(blank());
+const nameInput = ref<HTMLInputElement>();
+const descriptionInput = ref<HTMLInputElement>();
 function lines(record: Record<string, string>) {
   return Object.entries(record || {})
     .map(([key, val]) => key + "=" + val)
@@ -158,107 +160,118 @@ async function remove(s: Server) {
       v-model="editing"
       width="512"
       class="mcp-dialog"
+      @opened="(form.id ? descriptionInput : nameInput)?.focus()"
       @closed="form = blank()"
       :title="tr(form.id ? 'editTitle' : 'createTitle')"
     >
       <p class="dialog-description">{{ tr("dialogDescription") }}</p>
-      <form class="grid gap-4" @submit.prevent="save">
-        <label class="label"
-          >{{ tr("fieldName")
-          }}<input
-            class="field"
-            v-model.trim="form.name"
-            required
-            pattern="[a-z0-9][a-z0-9\x2D]{0,63}"
-            :placeholder="tr('fieldNamePlaceholder')"
-        /></label>
-        <label class="label"
-          >{{ tr("fieldDescription")
-          }}<input
-            class="field"
-            v-model.trim="form.description"
-            :placeholder="tr('fieldDescriptionPlaceholder')"
-        /></label>
-        <fieldset>
-          <legend class="mb-2 font-medium">{{ tr("fieldTransport") }}</legend>
-          <div class="grid gap-2 sm:grid-cols-2">
-            <label
-              v-for="v in ['Stdio', 'Http']"
-              :key="v"
-              class="cursor-pointer rounded-lg border p-3"
-              :class="
-                form.transport === v.toLowerCase() &&
-                'border-foreground bg-muted/50'
-              "
-            >
-              <input
-                type="radio"
-                class="mr-1"
-                v-model="form.transport"
-                :value="v.toLowerCase()"
+      <form class="flex min-h-0 flex-col gap-4" @submit.prevent="save">
+        <div class="min-h-0 space-y-4 overflow-y-auto">
+          <label class="label"
+            >{{ tr("fieldName")
+            }}<input
+              class="field"
+              ref="nameInput"
+              :disabled="!!form.id"
+              v-model.trim="form.name"
+              required
+              pattern="[a-z0-9][a-z0-9\x2D]{0,63}"
+              :placeholder="tr('fieldNamePlaceholder')"
+          /></label>
+          <label class="label"
+            >{{ tr("fieldDescription")
+            }}<input
+              class="field"
+              ref="descriptionInput"
+              v-model.trim="form.description"
+              :placeholder="tr('fieldDescriptionPlaceholder')"
+          /></label>
+          <fieldset>
+            <legend class="mb-2 font-medium">{{ tr("fieldTransport") }}</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                v-for="v in ['Stdio', 'Http']"
+                :key="v"
+                class="flex min-h-20 w-full flex-col items-start rounded-xl border px-4 py-3 text-left transition-colors"
+                :aria-pressed="form.transport === v.toLowerCase()"
+                :class="
+                  form.transport === v.toLowerCase()
+                    ? 'border-primary/60 bg-primary/5'
+                    : 'bg-card hover:bg-muted/45'
+                "
+                @click="form.transport = v.toLowerCase()"
+              >
+                <span class="flex items-center gap-2 text-sm font-medium">
+                  <component
+                    :is="v === 'Http' ? Globe : Terminal"
+                    :size="16"
+                    aria-hidden="true"
+                  />
+                  {{ tr("transport" + v + "Title") }}
+                </span>
+                <span class="mt-1 text-xs text-muted-foreground">{{
+                  tr("transport" + v + "Description")
+                }}</span>
+              </button>
+            </div>
+          </fieldset>
+          <template v-if="form.transport === 'http'"
+            ><label class="label"
+              >{{ tr("fieldUrl")
+              }}<input
+                class="field"
+                v-model.trim="form.url"
+                :placeholder="tr('fieldUrlPlaceholder')"
+                required
+                type="url"
+            /></label>
+            <label class="label"
+              >{{ tr("fieldHeaders")
+              }}<textarea
+                v-model="form.headers"
+                class="field"
+                :placeholder="tr('fieldHeadersPlaceholder')"
+              /></label
+          ></template>
+          <template v-else
+            ><label class="label"
+              >{{ tr("fieldCommand")
+              }}<input
+                class="field"
+                v-model.trim="form.command"
+                :placeholder="tr('fieldCommandPlaceholder')"
+                required
+            /></label>
+            <label class="label"
+              >{{ tr("fieldArgs")
+              }}<textarea
+                v-model="form.args"
+                class="field"
+                :placeholder="tr('fieldArgsPlaceholder')"
               />
-              {{ tr("transport" + v + "Title") }}
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ tr("transport" + v + "Description") }}
-              </p></label
-            >
-          </div>
-        </fieldset>
-        <template v-if="form.transport === 'http'"
-          ><label class="label"
-            >{{ tr("fieldUrl")
-            }}<input
-              class="field"
-              v-model.trim="form.url"
-              :placeholder="tr('fieldUrlPlaceholder')"
-              required
-              type="url"
+            </label>
+            <label class="label"
+              >{{ tr("fieldEnv")
+              }}<textarea
+                v-model="form.env"
+                class="field"
+                :placeholder="tr('fieldEnvPlaceholder')"
+              /></label
+          ></template>
+          <label
+            class="flex items-center justify-between gap-3 rounded-lg border p-3"
+          >
+            <span
+              >{{ tr("fieldEnabled")
+              }}<small class="mt-1 block text-xs text-muted-foreground">{{
+                tr("fieldEnabledHint")
+              }}</small></span
+            ><ElSwitch v-model="form.enabled"
           /></label>
-          <label class="label"
-            >{{ tr("fieldHeaders")
-            }}<textarea
-              v-model="form.headers"
-              class="field"
-              :placeholder="tr('fieldHeadersPlaceholder')"
-            /></label
-        ></template>
-        <template v-else
-          ><label class="label"
-            >{{ tr("fieldCommand")
-            }}<input
-              class="field"
-              v-model.trim="form.command"
-              :placeholder="tr('fieldCommandPlaceholder')"
-              required
-          /></label>
-          <label class="label"
-            >{{ tr("fieldArgs")
-            }}<textarea
-              v-model="form.args"
-              class="field"
-              :placeholder="tr('fieldArgsPlaceholder')"
-            />
-          </label>
-          <label class="label"
-            >{{ tr("fieldEnv")
-            }}<textarea
-              v-model="form.env"
-              class="field"
-              :placeholder="tr('fieldEnvPlaceholder')"
-            /></label
-        ></template>
-        <label
-          class="flex items-center justify-between gap-3 rounded-lg border p-3"
-        >
-          <span
-            >{{ tr("fieldEnabled")
-            }}<small class="mt-1 block text-xs text-muted-foreground">{{
-              tr("fieldEnabledHint")
-            }}</small></span
-          ><ElSwitch v-model="form.enabled"
-        /></label>
-        <div class="dialog-actions">
-          <button type="button" class="btn cancel" @click="editing = false">
+        </div>
+        <div class="dialog-actions shrink-0 border-t pt-4">
+          <button type="button" class="btn" @click="editing = false">
             {{ t("common.cancel") }}
           </button>
           <button class="btn solid" :disabled="busy">
@@ -269,3 +282,21 @@ async function remove(s: Server) {
     >
   </section>
 </template>
+
+<style>
+.el-overlay .el-dialog.mcp-dialog {
+  max-height: 85dvh;
+}
+.mcp-dialog .label,
+.mcp-dialog legend {
+  line-height: 14px;
+}
+.mcp-dialog .field {
+  line-height: 20px;
+}
+.mcp-dialog textarea.field {
+  min-height: 64px;
+  max-height: 160px;
+  resize: none;
+}
+</style>
