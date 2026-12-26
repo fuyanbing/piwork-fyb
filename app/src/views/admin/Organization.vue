@@ -2,22 +2,35 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
-  UserCheck,
+  UserRound,
+  User,
+  Play,
+  ChevronRight,
+  ChevronUp,
+  Ellipsis,
   X,
   Search,
   Check,
-  UserMinus,
+  UserX,
   Plus,
   Building2,
   UsersRound,
+  Users,
   Pencil,
   Trash2,
 } from "lucide-vue-next";
-import { ElDialog, ElSwitch } from "element-plus";
+import { ElDialog } from "element-plus";
 import { useSessionStore } from "../../stores/session";
 import { request, confirmAction, useResource } from "../../composables/actions";
 import State from "../../components/State.vue";
-import Pager from "../../components/Pager.vue";
+import MemberPagination from "../../components/MemberPagination.vue";
+import {
+  formatStamp,
+  getAvatarTone,
+  getAvatarInitial,
+  ROLE_LABELS,
+  STATUS_LABELS,
+} from "../../../../server/lib/admin/members";
 import RolePolicy from "../../components/RolePolicy.vue";
 import { t } from "../../i18n";
 type Department = {
@@ -27,14 +40,16 @@ type Department = {
   leaderId: string | null;
 };
 type Member = {
+  addedAt?: string;
+  hasAvatar?: boolean;
   id: string;
   userId: string;
   name: string;
   title: string;
   email: string;
   departmentId: string | null;
-  role: string;
-  status: string;
+  role: "member" | "admin";
+  status: "enabled" | "disabled";
   departmentName?: string;
 };
 type Role = {
@@ -64,6 +79,7 @@ const search = ref(""),
   selected = ref(""),
   roleId = ref(""),
   page = ref(1),
+  pageSize = ref(10),
   roleTab = ref("members"),
   busy = ref(false);
 const editing = ref(false),
@@ -198,15 +214,19 @@ const counts = computed(() => [
     data.value.members.filter((m) => m.status === "enabled").length,
   ],
   [
-    t("skills.disabled"),
+    t("members.disabled"),
     data.value.members.filter((m) => m.status === "disabled").length,
   ],
 ]);
-watch([search, roleId, view, roleTab], () => (page.value = 1));
+watch([search, roleId, view, roleTab, pageSize], () => (page.value = 1));
 watch(
   () =>
     view.value === "roles" ? participants.value.length : members.value.length,
-  (n) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(n / 10)))),
+  (n) =>
+    (page.value = Math.min(
+      page.value,
+      Math.max(1, Math.ceil(n / pageSize.value)),
+    )),
 );
 const departments = computed(() => {
   const list: (Department & { depth: number })[] = [];
@@ -225,6 +245,60 @@ const department = computed(
     departments.value.find((d) => d.id === selected.value) ||
     departments.value[0],
 );
+const brokenAvatars = ref(new Set<string>());
+const expanded = ref(false);
+const collapsed = ref(new Set<string>());
+const directMembers = computed(() =>
+  data.value.members
+    .filter((m) => m.departmentId === department.value?.id)
+    .sort(
+      (a, b) =>
+        Number(b.id === department.value?.leaderId) -
+        Number(a.id === department.value?.leaderId),
+    ),
+);
+watch(
+  () => department.value?.id,
+  () => (expanded.value = false),
+);
+const totals = computed(() => {
+  const counts = new Map<string, number>();
+  for (const member of data.value.members)
+    if (member.departmentId)
+      counts.set(
+        member.departmentId,
+        (counts.get(member.departmentId) ?? 0) + 1,
+      );
+  for (const row of [...departments.value].reverse())
+    if (row.parentId)
+      counts.set(
+        row.parentId,
+        (counts.get(row.parentId) ?? 0) + (counts.get(row.id) ?? 0),
+      );
+  return counts;
+});
+const treeRows = computed(() => {
+  let hiddenAt = Infinity;
+  return departments.value.filter((d) => {
+    if (search.value.trim()) return matches(search.value.trim(), d.name);
+    if (d.depth > hiddenAt) return false;
+    hiddenAt = collapsed.value.has(d.id) ? d.depth : Infinity;
+    return true;
+  });
+});
+function toggleTree(id: string) {
+  if (!collapsed.value.delete(id)) collapsed.value.add(id);
+}
+function toggleMemberStatus(m: Member) {
+  return mutate("PATCH", {
+    id: m.id,
+    role: m.role,
+    title: m.title,
+    departmentId: m.departmentId,
+    name: m.name || m.email.split("@")[0],
+    status: m.status === "enabled" ? "disabled" : "enabled",
+  });
+}
 function show(row?: Department | Member | Role) {
   form.value = {
     ...blank(),
@@ -303,100 +377,222 @@ watch(view, () => {
 });
 </script>
 <template>
-  <header class="toolbar items-start!">
-    <h1 class="heading flex-1">{{ title }}</h1>
-    <input
-      v-if="view !== 'roles'"
-      class="field max-w-64"
-      v-model="search"
-      type="search"
-      :placeholder="
-        t(
-          view === 'members'
-            ? 'common.searchNameEmailOrDepartment'
-            : 'organization.searchDepartments',
-        )
-      "
-    />
-    <button class="btn solid" @click="show()">
-      <Plus />{{
-        t(
-          view === "members"
-            ? "members.addMember"
-            : view === "roles"
-              ? "admin.createRole"
-              : "organization.newDepartment",
-        )
-      }}
-    </button>
+  <header
+    class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between"
+  >
+    <div>
+      <h1 class="heading">{{ title }}</h1>
+      <p class="muted mt-1.5">
+        {{
+          t(
+            view === "members"
+              ? "members.addAndManageTeamMembersAndControl"
+              : view === "roles"
+                ? "roleWorkspace.description"
+                : "organization.manageTheCompanySDepartmentHierarchyAnd",
+          )
+        }}
+      </p>
+    </div>
+    <div class="flex shrink-0 flex-col gap-3 sm:flex-row">
+      <label v-if="view !== 'roles'" class="relative sm:w-56">
+        <Search
+          class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <input
+          type="search"
+          v-model="search"
+          class="field rounded-md! pl-9! py-[7px]!"
+          :aria-label="
+            t(
+              view === 'members'
+                ? 'common.searchMembers'
+                : 'organization.searchDepartments',
+            )
+          "
+          :placeholder="
+            t(
+              view === 'members'
+                ? 'common.searchNameEmailOrDepartment'
+                : 'organization.searchDepartments',
+            )
+          "
+        />
+      </label>
+      <button class="btn solid" @click="show()">
+        <Plus />{{
+          t(
+            view === "members"
+              ? "members.addMember"
+              : view === "roles"
+                ? "admin.createRole"
+                : "organization.newDepartment",
+          )
+        }}
+      </button>
+    </div>
   </header>
-  <p class="muted mt-2 mb-6">
-    {{
-      t(
-        view === "members"
-          ? "members.addAndManageTeamMembersAndControl"
-          : view === "roles"
-            ? "roleWorkspace.description"
-            : "organization.manageTheCompanySDepartmentHierarchyAnd",
-      )
-    }}
-  </p>
   <State :loading="loading" :error="error" @retry="load">
     <div
       v-if="view === 'organization'"
       class="grid gap-4 md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]"
     >
       <section class="panel">
-        <h2 class="panel-title">{{ t("organization.organizationTree") }}</h2>
+        <h2 class="panel-title text-sm">
+          {{ t("organization.organizationTree")
+          }}<span class="text-xs font-normal text-muted-foreground">{{
+            t("organization.departments", { count: departments.length })
+          }}</span>
+        </h2>
         <div class="p-3">
-          <button
-            class="item"
-            :class="{ active: department?.id === d.id }"
-            v-for="d in departments.filter((d) => matches(search, d.name))"
+          <div
+            class="flex items-center gap-1"
+            v-for="d in treeRows"
             :key="d.id"
-            :style="{ paddingLeft: 12 + d.depth * 16 + 'px' }"
-            @click="selected = d.id"
+            :style="{ paddingLeft: Math.min(d.depth, 8) * 16 + 'px' }"
           >
-            <Building2 />{{ d.name }}
-          </button>
-          <p class="muted p-4" v-if="!departments.length">
-            {{ t("organization.noDepartmentsYetSelectNewDepartmentTo") }}
+            <button
+              v-if="
+                !search && departments.some((item) => item.parentId === d.id)
+              "
+              :aria-label="d.name"
+              :aria-expanded="!collapsed.has(d.id)"
+              @click="toggleTree(d.id)"
+              class="grid size-5 shrink-0 place-items-center rounded hover:bg-muted"
+            >
+              <ChevronRight
+                :size="16"
+                :class="!collapsed.has(d.id) && 'rotate-90'"
+              />
+            </button>
+            <span v-else class="size-5 shrink-0" />
+            <button
+              class="item min-w-0"
+              :aria-label="d.name"
+              :class="{ active: department?.id === d.id }"
+              @click="selected = d.id"
+            >
+              <Building2 class="text-muted-foreground" /><span
+                class="truncate flex-1"
+                >{{ d.name }}</span
+              ><span
+                class="rounded-full bg-muted px-2 py-0.5 text-xs"
+                :class="department?.id === d.id && 'bg-card!'"
+                >{{ totals.get(d.id) ?? 0 }}</span
+              >
+            </button>
+          </div>
+          <p class="muted p-4" v-if="!treeRows.length">
+            {{
+              t(
+                departments.length
+                  ? "organization.noMatchingDepartments"
+                  : "organization.noDepartmentsYetSelectNewDepartmentTo",
+              )
+            }}
           </p>
         </div>
       </section>
-      <section class="panel">
-        <template v-if="department"
-          ><header class="panel-title">
-            <span class="flex-1">{{ department.name }}</span><button
-              class="icon"
-              @click="show(department)"
+      <section class="panel p-5 sm:p-6">
+        <template v-if="department">
+          <h2 class="text-xl font-semibold tracking-tight break-words">
+            {{ department.name }}
+          </h2>
+          <dl
+            class="mt-5 grid grid-cols-2 overflow-hidden rounded-[10px] border bg-muted/40 sm:grid-cols-4 sm:divide-x"
+          >
+            <div
+              class="min-w-0 px-3 py-3"
+              v-for="[label, value] in [
+                ['departmentName', department.name],
+                [
+                  'parentDepartment',
+                  departments.find((d) => d.id === department?.parentId)
+                    ?.name || '—',
+                ],
+                [
+                  'manager',
+                  data.members.find((m) => m.id === department?.leaderId)
+                    ?.name || t('organization.notSet'),
+                ],
+                [
+                  'members',
+                  t('organization.people', {
+                    count: totals.get(department.id) ?? 0,
+                  }),
+                ],
+              ]"
+              :key="label"
             >
-              <Pencil /></button
-            ><button class="icon" @click="remove(department)">
+              <dt class="text-xs text-muted-foreground">
+                {{ t("organization." + label) }}
+              </dt>
+              <dd class="mt-1 break-words font-medium">{{ value }}</dd>
+            </div>
+          </dl>
+          <div class="toolbar mt-6 justify-between">
+            <h3 class="text-[15px] font-semibold">
+              {{ t("organization.departmentMembers") }}
+            </h3>
+            <span class="text-xs text-muted-foreground">{{
+              t("organization.directMembers", { count: directMembers.length })
+            }}</span>
+          </div>
+          <div v-if="directMembers.length" class="mt-3 flex flex-wrap gap-2.5">
+            <div
+              v-for="m in expanded ? directMembers : directMembers.slice(0, 5)"
+              :key="m.id"
+              class="flex min-w-0 max-w-full items-center gap-2.5 rounded-[10px] border py-2 pr-3.5 pl-2.5"
+            >
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
+                ><User :size="16"
+              /></span>
+              <div class="min-w-0">
+                <p class="truncate font-medium">
+                  {{ m.name || m.email }}
+                  <span
+                    v-if="m.id === department.leaderId"
+                    class="rounded-full bg-link-soft px-1.5 text-[10px] text-link-deep"
+                    >{{ t("organization.manager") }}</span
+                  >
+                </p>
+                <p class="truncate text-xs text-muted-foreground">
+                  {{ m.title || m.email }}
+                </p>
+              </div>
+            </div>
+            <button
+              v-if="directMembers.length > 5"
+              :aria-expanded="expanded"
+              :aria-label="
+                expanded
+                  ? t('organization.collapseMemberList')
+                  : t('organization.showAllMembers', {
+                      count: directMembers.length,
+                    })
+              "
+              class="grid size-[52px] place-items-center rounded-[10px] border hover:bg-muted"
+              @click="expanded = !expanded"
+            >
+              <component :is="expanded ? ChevronUp : Ellipsis" :size="16" />
+            </button>
+          </div>
+          <p v-else class="muted py-6">
+            {{ t("organization.noDirectMembersInThisDepartment") }}
+          </p>
+          <div class="toolbar mt-6 justify-end border-t pt-4">
+            <button class="btn" @click="show(department)">
+              <Pencil />{{ t("organization.editDepartment") }}</button
+            ><button
+              class="icon danger"
+              :aria-label="t('common.delete')"
+              @click="remove(department)"
+            >
               <Trash2 />
             </button>
-          </header>
-          <div class="row">
-            {{ t("organization.manager") }} ·
-            {{
-              data.members.find((m) => m.id === department?.leaderId)?.name ||
-              t("organization.notSet")
-            }}
           </div>
-          <h3 class="px-4 py-5 font-medium">
-            {{ t("organization.departmentMembers") }}
-          </h3>
-          <div
-            v-for="m in data.members.filter(
-              (m) => m.departmentId === department?.id,
-            )"
-            :key="m.id"
-            class="row"
-          >
-            <UsersRound :size="16" />{{ m.name || m.email
-            }}<span class="muted">{{ m.title }}</span>
-          </div></template
-        >
+        </template>
         <p v-else class="muted p-12 text-center">
           {{ t("organization.createTheFirstDepartmentToViewIts") }}
         </p>
@@ -407,110 +603,204 @@ watch(view, () => {
         <div
           v-for="([label, count], i) in counts"
           :key="label"
-          class="panel relative p-5"
+          class="panel relative px-5 py-4"
         >
-          <p class="muted">{{ label }}</p>
-          <strong class="text-2xl">{{ count }}</strong><span
+          <p class="text-[13px] leading-5 text-muted-foreground">{{ label }}</p>
+          <strong
+            class="mt-1 block text-[26px] font-semibold tracking-tight leading-8"
+            >{{ count }}</strong><span
             class="absolute right-5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-xl"
-            :class="i === 1 ? 'bg-link/10 text-link' : 'bg-muted'"
-            ><component :is="[UsersRound, UserCheck, UserMinus][i]" :size="19"
+            :class="
+              i === 1
+                ? 'bg-link-soft text-link-deep'
+                : i === 2
+                  ? 'bg-muted text-muted-foreground'
+                  : 'bg-muted'
+            "
+            ><component :is="[UsersRound, UserRound, UserX][i]" :size="20"
           /></span>
         </div>
       </div>
-      <div class="panel overflow-auto!">
-        <table class="data">
-          <thead>
-            <tr>
-              <th
-                v-for="key in [
-                  'members.name',
-                  'members.jobTitle',
-                  'members.department',
-                  'members.role',
-                  'members.accountStatus',
-                  'common.actions',
-                ]"
-                :key="key"
+      <div class="panel">
+        <div class="overflow-x-auto">
+          <table
+            class="w-full min-w-[720px] text-left text-sm"
+            :aria-label="t('members.memberList')"
+          >
+            <thead class="bg-muted/50 text-[13px] text-muted-foreground">
+              <tr>
+                <th
+                  v-for="k in [
+                    'members.member',
+                    'members.department',
+                    'members.role',
+                    'common.status',
+                    'members.added',
+                    'common.actions',
+                  ]"
+                  :key="k"
+                  class="h-10 px-4 font-medium whitespace-nowrap last:text-right"
+                >
+                  {{ t(k) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="m in members.slice(
+                  pageSize * (page - 1),
+                  pageSize * page,
+                )"
+                :key="m.id"
+                class="border-t border-border/70 [&>td]:px-4 [&>td]:py-3"
               >
-                {{ t(key) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="m in members.slice(10 * (page - 1), page * 10)"
-              :key="m.id"
-            >
-              <td>
-                <div class="flex items-center gap-3">
-                  <span
-                    class="grid size-8 shrink-0 place-items-center rounded-full bg-link/10 font-medium text-link"
-                    >{{ (m.name || m.email)[0]?.toUpperCase() }}</span
-                  >
-                  <div>
-                    <span class="font-medium">{{
-                      m.name || m.email.split("@")[0]
-                    }}</span>
+                <td>
+                  <div class="flex items-center gap-3">
                     <span
-                      v-if="m.userId === session.user?.id"
-                      class="badge ml-1"
-                      >{{ t("members.currentAccount") }}</span
+                      class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-[13px] font-medium"
+                      :class="getAvatarTone(m.name || m.email)"
                     >
-                    <p class="text-xs text-muted-foreground">{{ m.email }}</p>
+                      <img
+                        v-if="m.hasAvatar && !brokenAvatars.has(m.id)"
+                        :src="'/api/users/' + m.userId + '/avatar'"
+                        alt=""
+                        class="size-full object-cover"
+                        @error="brokenAvatars.add(m.id)"
+                      />
+                      <template v-else>{{
+                        getAvatarInitial(m.name || m.email)
+                      }}</template>
+                    </span>
+                    <div class="min-w-0 max-w-60">
+                      <p
+                        class="truncate font-medium"
+                        :class="
+                          m.status !== 'enabled' && 'text-muted-foreground'
+                        "
+                      >
+                        {{ m.name || m.email
+                        }}<span
+                          v-if="m.userId === session.user?.id"
+                          class="ml-1.5 text-xs font-normal text-muted-foreground"
+                          >（{{ t("members.currentAccount") }}）</span
+                        >
+                      </p>
+                      <p class="truncate text-xs text-muted-foreground">
+                        {{ m.email }}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </td>
-              <td>{{ m.title || "—" }}</td>
-              <td>{{ m.departmentName || "—" }}</td>
-              <td>{{ t("profile.roles." + m.role) }}</td>
-              <td>
-                <ElSwitch
-                  :disabled="busy || session.user?.id === m.userId"
-                  :model-value="m.status === 'enabled'"
-                  @change="
-                    (enabled) =>
-                      mutate('PATCH', {
-                        id: m.id,
-                        role: m.role,
-                        title: m.title,
-                        departmentId: m.departmentId,
-                        name: m.name || m.email.split('@')[0],
-                        status: enabled ? 'enabled' : 'disabled',
-                      })
-                  "
-                />
-              </td>
-              <td>
-                <div class="flex">
-                  <button
-                    class="icon"
-                    :title="t('members.editMember')"
-                    @click="show(m)"
+                </td>
+                <td class="whitespace-nowrap text-muted-foreground">
+                  {{ m.departmentName || t("members.unassigned") }}
+                </td>
+                <td>
+                  <span
+                    class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="
+                      m.role === 'admin'
+                        ? 'bg-link-soft text-link-deep'
+                        : 'bg-muted text-muted-foreground'
+                    "
+                    >{{ t(ROLE_LABELS[m.role]) }}</span
                   >
-                    <Pencil /></button
-                  ><button
-                    class="icon"
-                    :disabled="session.user?.id === m.userId"
-                    @click="remove(m)"
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap"
+                    ><span
+                      class="size-2 rounded-full"
+                      :class="
+                        m.status === 'enabled' ? 'bg-link' : 'bg-destructive/70'
+                      "
+                    />{{ t(STATUS_LABELS[m.status]) }}</span
                   >
-                    <Trash2 />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <Pager v-model="page" :total="members.length" :size="10" /></div
-    ></template>
-    <div v-else class="grid gap-5 md:grid-cols-[260px_1fr]">
-      <section class="panel p-2">
-        <input
-          class="field mb-3"
-          type="search"
-          :placeholder="t('admin.searchNameOrDescription')"
-          v-model="search"
+                </td>
+                <td class="whitespace-nowrap text-[13px] text-muted-foreground">
+                  {{ m.addedAt ? formatStamp(m.addedAt) : "—" }}
+                </td>
+                <td>
+                  <div
+                    class="flex justify-end gap-1 whitespace-nowrap text-[13px] text-muted-foreground [&>button]:inline-flex [&>button]:items-center [&>button]:gap-1.5 [&>button]:rounded-md [&>button]:h-7 [&>button]:px-2 [&>button:hover]:bg-muted"
+                  >
+                    <button
+                      :aria-label="
+                        t('members.editMemberWithName', {
+                          name: m.name || m.email,
+                        })
+                      "
+                      @click="show(m)"
+                    >
+                      <Pencil :size="14" />{{ t("members.edit") }}
+                    </button>
+                    <button
+                      :disabled="busy || session.user?.id === m.userId"
+                      :aria-label="
+                        t(
+                          m.status === 'enabled'
+                            ? 'members.disableMemberWithName'
+                            : 'members.enableMemberWithName',
+                          { name: m.name || m.email },
+                        )
+                      "
+                      @click="toggleMemberStatus(m)"
+                    >
+                      <component
+                        :is="m.status === 'enabled' ? UserX : Play"
+                        :size="14"
+                      />{{
+                        t(
+                          m.status === "enabled"
+                            ? "common.disable"
+                            : "common.enable",
+                        )
+                      }}
+                    </button>
+                    <button
+                      class="text-destructive"
+                      :aria-label="
+                        t('members.deleteMember', { name: m.name || m.email })
+                      "
+                      :disabled="busy || session.user?.id === m.userId"
+                      @click="remove(m)"
+                    >
+                      {{ t("common.delete") }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!members.length">
+                <td colspan="6" class="py-10 text-center text-muted-foreground">
+                  {{
+                    t(
+                      data.members.length
+                        ? "common.noMatchingMembers"
+                        : "members.noMembersYetClickAddMemberTo",
+                    )
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <MemberPagination
+          v-model="page"
+          v-model:size="pageSize"
+          :total="members.length"
         />
+      </div>
+    </template>
+    <div v-else class="grid gap-5 md:grid-cols-[260px_minmax(0,1fr)]">
+      <section class="panel p-2">
+        <label class="relative mb-3 block"
+          ><Search
+            class="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+            :size="16" /><input
+            class="field pl-9!"
+            type="search"
+            :placeholder="t('admin.searchNameOrDescription')"
+            v-model="search"
+        /></label>
         <button
           class="item w-full mb-1 py-3! text-left"
           :class="activeRole?.id === r.id && 'bg-muted'"
@@ -530,6 +820,12 @@ watch(view, () => {
       <section v-if="activeRole" class="panel p-5 min-h-[640px]">
         <div class="toolbar">
           <h2 class="font-semibold text-lg">{{ activeRole.name }}</h2>
+          <span
+            class="flex items-center gap-1 rounded-sm bg-muted px-2 py-1 text-xs text-muted-foreground"
+            ><Users :size="14" />{{
+              t("admin.memberCount", { count: activeRole.memberIds.length })
+            }}</span
+          >
           <small class="badge">{{
             t(
               activeRole.type === "system"
@@ -584,9 +880,14 @@ watch(view, () => {
             </button>
           </div>
           <p class="muted mb-4">{{ t("roleWorkspace.membersHint") }}</p>
-          <div class="overflow-auto">
-            <table class="data">
-              <thead>
+          <div class="mt-5 overflow-x-auto rounded-lg border">
+            <table
+              class="w-full min-w-[540px] text-left text-sm [&_td]:px-4 [&_td]:py-3"
+              :aria-label="t('admin.roleMembers')"
+            >
+              <thead
+                class="bg-muted/40 text-muted-foreground [&_th]:px-4 [&_th]:py-3 [&_th]:font-medium"
+              >
                 <tr>
                   <th>{{ t("members.name") }}</th>
                   <th>{{ t("profile.email") }}</th>
@@ -595,12 +896,37 @@ watch(view, () => {
               </thead>
               <tbody>
                 <tr
-                  v-for="m in participants.slice(10 * (page - 1), page * 10)"
+                  class="border-t border-border/70"
+                  v-for="m in participants.slice(
+                    pageSize * (page - 1),
+                    page * pageSize,
+                  )"
                   :key="m.id"
                 >
-                  <td>{{ m.name || m.email.split("@")[0] }}</td>
-                  <td>{{ m.email }}</td>
-                  <td>{{ m.departmentName || t("members.unassigned") }}</td>
+                  <td>
+                    <div class="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-muted font-medium"
+                      >
+                        <img
+                          v-if="m.hasAvatar && !brokenAvatars.has(m.id)"
+                          :src="'/api/users/' + m.userId + '/avatar'"
+                          alt=""
+                          class="size-full object-cover"
+                          @error="brokenAvatars.add(m.id)"
+                        />
+                        <template v-else>{{
+                          getAvatarInitial(m.name || m.email)
+                        }}</template>
+                      </span>
+                      {{ m.name || m.email.split("@")[0] }}
+                    </div>
+                  </td>
+                  <td class="text-muted-foreground">{{ m.email }}</td>
+                  <td class="text-muted-foreground">
+                    {{ m.departmentName || t("members.unassigned") }}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -608,11 +934,11 @@ watch(view, () => {
           <p class="muted p-8 text-center" v-if="!participants.length">
             {{ t("roleWorkspace.emptyMembers") }}
           </p>
-          <Pager
+          <MemberPagination
             v-else
             v-model="page"
             :total="participants.length"
-            :size="10"
+            v-model:size="pageSize"
           />
         </template>
         <RolePolicy

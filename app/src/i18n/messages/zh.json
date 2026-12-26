@@ -1128,6 +1128,8 @@
     "theLastEnabledAdministratorCannotBeDisabled": "最后一名已启用的管理员，无法停用"
   },
   "chat": {
+    "copyTable": "复制表格",
+    "downloadTable": "下载表格为 CSV",
     "desktopSyncNotice": "此对话来自桌面端同步。本地文件、附件、技能及 MCP 配置不会自动同步到 Web。",
     "failedExecuteAction": "操作执行失败",
     "sharedFilesUnsupported": "暂不支持查看共享对话中的文件。",

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const user = { id: "user1", name: "Demo", email: "demo@example.test" };
@@ -1347,4 +1348,219 @@ test("saved search service tests without saving, then retests the new revision a
   expect(calls).toEqual(["test:4", "patch:replace", "test:5"]);
   await dialog.getByRole("button", { name: "取消" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+function staff(count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: "m" + i,
+    userId: "u" + i,
+    name: "Person " + (i + 1),
+    email: "test" + i + "@example.test",
+    role: "member",
+    status: i === 0 ? "disabled" : "enabled",
+    departmentId: "team",
+    departmentName: "Team",
+    addedAt: "2026-01-01T12:00:00Z",
+  }));
+}
+
+test("member pagination resets when the filter changes", async ({ page }) => {
+  await workspace(page);
+  await page.route("**/api/admin/members", (route) =>
+    route.fulfill({ json: { members: staff(23) } }),
+  );
+  await page.goto("/admin/members");
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(10);
+  await page.getByRole("combobox", { name: "每页人数" }).selectOption("20");
+  await expect(rows).toHaveCount(20);
+  await page.getByRole("button", { name: "下一页" }).click();
+  await expect(rows).toHaveCount(3);
+  await page.locator("main input[type=search]").fill("test0@");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Person 1");
+  await expect(page.getByRole("button", { name: "上一页" })).toBeDisabled();
+});
+
+test("departments count descendants but expand direct members only", async ({
+  page,
+}) => {
+  await workspace(page);
+  const members = staff(7);
+  members[6].departmentId = "qa";
+  await page.route("**/api/admin/organization", (route) =>
+    route.fulfill({
+      json: {
+        departments: [
+          { id: "team", parentId: null, name: "Team", leaderId: null },
+          { id: "qa", parentId: "team", name: "QA", leaderId: null },
+        ],
+        members,
+      },
+    }),
+  );
+  await page.goto("/admin/organization");
+  await expect(page.locator('button.item[aria-label="Team"]')).toContainText(
+    "7",
+  );
+  await expect(page.getByText("Person 6", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "展开全部 6 名成员" }).click();
+  await expect(page.getByText("Person 6", { exact: true })).toBeVisible();
+  await expect(page.getByText("Person 7", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "收起成员列表" }).click();
+  await page.locator('button[aria-label="Team"][aria-expanded]').click();
+  await expect(
+    page.getByRole("button", { name: "QA", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("conversation preview shows partial usage and pages the full record separately", async ({
+  page,
+}) => {
+  await workspace(page);
+  const createdAt = "2026-01-01T12:00:00Z";
+  const record = {
+    id: projectId,
+    title: "Review",
+    userEmail: user.email,
+    userName: user.name,
+    createdAt,
+    updatedAt: createdAt,
+    status: "completed",
+    messageCount: 52,
+    models: ["request", "response"].map((source) => ({
+      key: "example",
+      name: "Sample LLM",
+      providerName: "Provider",
+      source,
+    })),
+    usage: {
+      totalTokens: 1234,
+      input: 1000,
+      output: 234,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+    unrecordedRuns: 1,
+    usageRecordedMessages: 1,
+    completedMessages: 2,
+  };
+  await page.route("**/api/admin/conversations**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("conversations"))
+      return route.fulfill({
+        json: { items: [record], page: 1, total: 1, projects: [], models: [] },
+      });
+    const n = Number(url.searchParams.get("page") || 1);
+    return route.fulfill({
+      json: {
+        record,
+        total: 52,
+        page: n,
+        messages: [
+          {
+            id: "reply",
+            role: "assistant",
+            createdAt,
+            text:
+              url.searchParams.get("preview") === "1"
+                ? "Last reply"
+                : "Transcript " + n,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/admin/conversations");
+  await expect(page.locator("tbody").getByText("Sample LLM")).toHaveCount(1);
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const panel = page.locator(".conversation-detail");
+  await expect(panel).toContainText("Last reply");
+  await expect(panel).toContainText("部分记录");
+  await panel.getByText("查看完整记录").click();
+  const dialog = page.locator(".conversation-record");
+  await expect(dialog).toContainText("Transcript 1");
+  await dialog.getByRole("button", { name: "下一页" }).click();
+  await expect(dialog).toContainText("Transcript 2");
+  await expect(dialog.getByRole("button", { name: "下一页" })).toBeDisabled();
+});
+
+test("failed tasks show local schedule, error and chat result", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/scheduled-tasks", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "task",
+          taskType: "Report",
+          prompt: "Summarize",
+          enabled: true,
+          status: "failed",
+          schedule: { cron: "0 9 * * 1-5", timezone: "Asia/Shanghai" },
+          chatId: projectId,
+          errorMessage: "Model unavailable",
+          nextRunAt: null,
+        },
+      ],
+    }),
+  );
+  await page.goto("/scheduled-tasks");
+  await expect(page.getByText(/工作日 09:00/)).toBeVisible();
+  await expect(page.getByText("Model unavailable")).toBeVisible();
+  await expect(page.getByRole("link", { name: "查看结果" })).toHaveAttribute(
+    "href",
+    "/chat/" + projectId,
+  );
+});
+
+test("wide message tables scroll locally and use the bundled mono font for code", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const text = [
+    "| a | b | c | d | e |",
+    "|---|---|---|---|---|",
+    "| 1 | 2 | 3 | 4 | a,b |",
+    "",
+    "`const value = 42`",
+  ].join("\n");
+  await page.route("*://*/api/messages?*", (route) =>
+    route.fulfill({
+      json: {
+        messages: [
+          { id: "reply", role: "assistant", parts: [{ type: "text", text }] },
+        ],
+        myRole: "owner",
+        isReadonly: false,
+        participants: [],
+        visibility: "private",
+      },
+    }),
+  );
+  await page.goto("/chat/" + projectId);
+  const table = page.locator(".markdown-table");
+  await expect(table.locator("td")).toHaveCount(5);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "复制表格" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("1\t2\t3\t4\ta,b");
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "下载表格为 CSV" }).click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toEqual("table.csv");
+  expect(await readFile(await file.path(), "utf8")).toContain('1,2,3,4,"a,b"');
+  expect(
+    await table.evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBeTruthy();
+  await expect(page.locator(".prose code")).toHaveCSS(
+    "font-family",
+    /Geist Mono/,
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
 });

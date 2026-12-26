@@ -176,7 +176,10 @@ onUnmounted(() => {
       class="fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:static"
       :class="[small ? 'w-[52px]' : 'w-[260px]', !mobile && 'max-md:hidden']"
     >
-      <div class="flex items-center justify-between px-3 pb-4 pt-3">
+      <div
+        class="flex items-center justify-between pb-4 pt-3"
+        :class="small ? 'px-1.5' : 'px-3'"
+      >
         <RouterLink
           v-if="!small"
           class="ml-2 flex h-10 flex-1 items-center text-[16px] font-semibold tracking-[-.03em] text-sidebar-accent-foreground"
@@ -190,23 +193,30 @@ onUnmounted(() => {
           :title="t('appSidebar.search')"
           @click="search = true"
         >
-          <Search />
+          <Search class="size-[18px]!" />
         </button>
         <button
-          class="icon h-10"
+          class="icon group relative"
+          :class="small ? 'size-10!' : 'size-9!'"
           :title="
             t(small ? 'appSidebar.openSidebar' : 'appSidebar.collapseSidebar')
           "
           @click="toggle"
         >
-          <PanelLeftOpen v-if="small" /><PanelLeftClose v-else />
+          <template v-if="small"
+            ><img
+              src="/piwork-logo.svg"
+              class="size-6 group-hover:opacity-0 group-focus-visible:opacity-0"
+              alt="" /><PanelLeftOpen
+              class="absolute size-5! opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></template
+          ><PanelLeftClose v-else class="size-[18px]!" />
         </button>
       </div>
       <div
         class="flex-1 overflow-y-auto overflow-x-hidden px-2"
         @scroll="chat.moreHistory($event)"
       >
-        <nav class="grid gap-0.5">
+        <nav class="grid gap-0.5" :class="small && 'compact'">
           <button
             v-if="small"
             class="side"
@@ -248,15 +258,21 @@ onUnmounted(() => {
             :key="project.id"
             :class="{ selected: project.id === route.params.projectId }"
             :to="'/projects/' + project.id"
-            ><Folder /><span class="truncate">{{ project.name }}</span
-            ><Users v-if="project.isOwner === false" :size="14"
-          /></RouterLink>
+            ><Folder /><span class="min-w-0 flex-1 truncate">{{
+              project.name
+            }}</span>
+            <span
+              v-if="project.isOwner === false"
+              class="shrink-0 rounded-full bg-sidebar-accent px-1.5 py-0.5 text-[10px] leading-4 text-muted-foreground"
+              >{{ t("projects.sharedBadge") }}</span
+            ></RouterLink
+          >
           <div class="mt-10">
             <button
               class="mb-1 flex h-6 w-full items-center justify-between px-3 text-[13px] font-medium text-muted-foreground"
               @click="search = true"
             >
-              {{ t("chat.recent") }} <ChevronRight :size="15" />
+              {{ t("chat.recent") }} <ChevronRight :size="16" />
             </button>
             <p v-if="!chat.chats.length" class="muted px-3 py-2 text-[13px]">
               {{ t("chat.yourTaskHistoryWillAppearHere") }}
@@ -489,7 +505,7 @@ onUnmounted(() => {
   display: flex;
   height: 40px;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 0 12px;
   border-radius: 10px;
   white-space: nowrap;
@@ -505,6 +521,18 @@ onUnmounted(() => {
   width: 18px;
   height: 18px;
   color: var(--muted-foreground);
+}
+.compact .side {
+  height: 36px;
+}
+.compact .side svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.7;
+  color: var(--foreground);
+}
+.side:hover svg {
+  color: var(--foreground);
 }
 .selected,
 .side.selected {

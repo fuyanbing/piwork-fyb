@@ -19,6 +19,7 @@
     "lucide-vue-next": "^0.577.0",
     "element-plus": "^2.13.0",
     "@fontsource-variable/geist": "^5.2.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
     "intl-messageformat": "^11.0.0",
     "echarts": "^6.0.0",
     "@codemirror/lang-python": "^6.2.1",

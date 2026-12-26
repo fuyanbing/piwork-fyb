@@ -17,7 +17,8 @@ import {
   Settings,
   ShieldCheck,
   UsersRound,
-  User,
+  UserRound,
+  X,
   LockKeyhole,
 } from "lucide-vue-next";
 import { t } from "../i18n";
@@ -68,7 +69,7 @@ const account = [
   [
     "settings",
     [
-      ["title", "/settings/profile", User],
+      ["title", "/settings/profile", UserRound],
       ["security", "/settings/security", LockKeyhole],
       ["usage", "/settings/usage", BarChart3],
     ],
@@ -94,7 +95,7 @@ const groups = computed(() =>
         .filter((l) =>
           (l.label + l.keywords)
             .toLowerCase()
-            .includes(query.value.toLowerCase()),
+            .includes(query.value.trim().toLowerCase()),
         ),
     }))
     .filter((g) => g.links.length),
@@ -114,7 +115,13 @@ watch(
 );
 </script>
 <template>
-  <div class="openai-admin" :class="{ 'user-settings': !route.meta.admin }">
+  <div
+    class="openai-admin"
+    :class="{
+      'user-settings max-md:flex-col max-md:overflow-y-auto!':
+        !route.meta.admin,
+    }"
+  >
     <button
       v-if="mobile"
       class="fixed inset-0 z-30 bg-black/40 md:hidden"
@@ -122,76 +129,166 @@ watch(
       @click="mobile = false"
     />
     <aside
-      class="fixed inset-y-0 z-40 flex w-[260px] shrink-0 flex-col border-r bg-sidebar px-3 pt-3 text-sidebar-foreground md:static"
-      :class="!mobile && 'max-md:hidden'"
+      class="flex shrink-0 flex-col border-sidebar-border bg-sidebar px-3 pt-3 text-sidebar-foreground md:w-[260px] md:border-r"
+      :class="
+        route.meta.admin
+          ? [
+              'fixed inset-y-0 z-40 w-[min(88vw,260px)] md:static',
+              !mobile && 'max-md:hidden',
+            ]
+          : 'pb-3 max-md:border-b'
+      "
     >
-      <RouterLink
-        to="/"
-        class="item h-10 gap-3 text-foreground"
-        :class="route.meta.admin ? 'mb-1' : 'mb-3'"
-        ><ArrowLeft />{{ t("adminSidebar.backToApp") }}</RouterLink
+      <div
+        class="flex shrink-0 items-center justify-between"
+        :class="route.meta.admin ? 'mb-1' : 'mb-6'"
       >
-      <label
-        v-if="route.meta.admin"
-        class="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-sidebar-accent/70 px-3"
-        ><Search :size="17" /><input
+        <RouterLink
+          to="/"
+          class="group flex min-h-10 flex-1 items-center gap-3 rounded-[10px] px-3 text-sm text-foreground hover:bg-sidebar-accent/65"
+        >
+          <ArrowLeft
+            class="size-[18px] text-muted-foreground transition group-hover:-translate-x-0.5 group-hover:text-foreground"
+          />
+          {{
+            t(route.meta.admin ? "adminSidebar.backToApp" : "common.backToApp")
+          }}
+        </RouterLink>
+        <button
+          v-if="route.meta.admin"
+          class="icon md:hidden!"
+          :aria-label="t('adminSidebar.closeManagementNavigation')"
+          @click="mobile = false"
+        >
+          <X class="size-[18px]!" />
+        </button>
+      </div>
+      <div v-if="route.meta.admin" class="relative mb-3 shrink-0">
+        <Search
+          class="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-muted-foreground"
+        />
+        <input
           type="search"
-          class="w-full outline-none"
+          class="h-10 w-full rounded-xl bg-sidebar-accent/75 pl-10 pr-9 text-sm outline-none focus:bg-sidebar-accent [&::-webkit-search-cancel-button]:hidden"
           v-model="query"
+          :aria-label="t('adminSidebar.searchManagement')"
           :placeholder="t('adminSidebar.searchSettings')"
-      /></label>
-      <nav class="min-h-0 flex-1 overflow-y-auto pb-4">
-        <section v-for="g in groups" :key="g.label" class="mt-4 first:mt-3">
+        />
+        <button
+          v-if="query"
+          class="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-md hover:bg-background/70"
+          :aria-label="t('adminSidebar.clearSearch')"
+          @click="query = ''"
+        >
+          <X :size="14" />
+        </button>
+      </div>
+      <nav
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        :class="{ 'pb-5': route.meta.admin }"
+        :aria-label="
+          t(
+            route.meta.admin
+              ? 'adminSidebar.systemManagementNavigation'
+              : 'profile.settings',
+          )
+        "
+      >
+        <section v-for="g in groups" :key="g.label" class="mt-5 first:mt-0">
           <h3
-            class="mb-1.5 px-2 text-[13px] font-medium leading-5 text-muted-foreground"
+            class="text-muted-foreground"
+            :class="
+              route.meta.admin
+                ? 'mb-1.5 px-2 text-[13px] font-medium leading-5'
+                : 'mb-3 text-xs'
+            "
           >
             {{ g.label }}
           </h3>
-          <RouterLink
-            v-for="l in g.links"
-            :key="l.to"
-            :to="l.to"
-            class="item my-0.5 h-10 rounded-[10px] hover:bg-sidebar-accent/60"
+          <div
+            class="flex"
             :class="
-              active === l.to && 'bg-sidebar-accent font-medium text-foreground'
+              route.meta.admin
+                ? 'flex-col gap-0.5'
+                : 'gap-1 md:flex-col max-md:flex-wrap'
             "
-            ><component :is="l.icon" />{{ l.label }}</RouterLink
           >
+            <RouterLink
+              v-for="l in g.links"
+              :key="l.to"
+              :to="l.to"
+              :aria-current="active === l.to ? 'page' : undefined"
+              class="group flex items-center gap-3 px-3 text-sm transition-colors"
+              :class="
+                route.meta.admin
+                  ? [
+                      'min-h-10 rounded-[10px]',
+                      active === l.to
+                        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                        : 'hover:bg-sidebar-accent/65',
+                    ]
+                  : [
+                      'rounded-lg py-3',
+                      active === l.to
+                        ? 'bg-primary/10 text-primary'
+                        : 'text-muted-foreground hover:bg-accent',
+                    ]
+              "
+            >
+              <component
+                :is="l.icon"
+                :class="
+                  route.meta.admin
+                    ? [
+                        'size-[18px] group-hover:text-foreground',
+                        active === l.to
+                          ? 'text-foreground'
+                          : 'text-muted-foreground',
+                      ]
+                    : 'size-5'
+                "
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ l.label }}</span>
+            </RouterLink>
+          </div>
         </section>
         <p v-if="!groups.length" class="muted py-6 text-center">
           {{ t("adminSidebar.noMatchingSettings") }}
         </p>
       </nav>
-      <div v-if="route.meta.admin" class="py-2"><UserMenu /></div>
+      <div v-if="route.meta.admin" class="py-3"><UserMenu admin /></div>
     </aside>
-    <div class="min-w-0 flex-1 overflow-auto">
+    <div
+      class="min-w-0 flex-1"
+      :class="route.meta.admin ? 'overflow-auto' : 'md:overflow-auto'"
+    >
       <header
         v-if="route.meta.admin"
         class="flex h-14 items-center gap-2 border-b bg-background px-4 md:hidden"
       >
         <button
           class="icon"
-          :aria-label="t('admin.openManagementNavigation')"
+          :aria-label="t('adminSidebar.openManagementNavigation')"
           @click="mobile = true"
         >
-          <Menu />
+          <Menu class="size-5!" />
         </button>
         <span class="text-sm font-medium">{{
-          t("admin.systemManagement")
+          t("adminSidebar.systemManagement")
         }}</span>
         <RouterLink to="/" class="ml-auto text-sm text-muted-foreground">{{
           t("adminSidebar.backToApp")
         }}</RouterLink>
       </header>
-      <button
-        v-else
-        class="icon m-2 md:hidden!"
-        :title="t('common.toggleSidebar')"
-        @click="mobile = true"
+      <main
+        class="mx-auto w-full min-w-0 max-w-[1600px]"
+        :class="
+          route.meta.admin
+            ? 'p-4 md:p-8'
+            : 'px-5 py-8 sm:px-8 md:px-10 md:py-14 lg:px-12 lg:py-16'
+        "
       >
-        <Menu />
-      </button>
-      <main class="mx-auto w-full min-w-0 max-w-[1600px] p-4 md:p-8">
         <RouterView v-if="route.meta.admin" /><slot v-else />
       </main>
     </div>

@@ -5,7 +5,7 @@ html {
 }
 body {
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.42857143;
 }
 button:not(:disabled),
 summary,
@@ -236,7 +236,8 @@ a:focus-visible {
 }
 .el-overlay,
 .el-popper {
-  font-family: "Geist Variable", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  --el-font-family: var(--font-sans);
 }
 :where(.openai-admin, .openai-chat) {
   height: 100dvh;
@@ -250,7 +251,7 @@ a:focus-visible {
   .icon svg,
   .btn svg,
   .item svg {
-    @apply size-[17px] shrink-0;
+    @apply size-4 shrink-0;
   }
   .btn,
   .primary-button {
@@ -357,4 +358,14 @@ svg.lucide {
 html:not(.dark) .openai-chat main:has(.page),
 html:not(.dark) .openai-admin.user-settings {
   background-color: #fafafa;
+}
+
+.openai-admin .btn:focus-visible,
+.openai-chat .btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:where(.openai-admin, .openai-chat, .el-dialog)
+  :is(code, pre, kbd, samp, .cm-content, .cm-gutters) {
+  font-family: var(--font-mono);
 }

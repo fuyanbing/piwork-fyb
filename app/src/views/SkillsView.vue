@@ -5,6 +5,8 @@ import { useRoute } from "vue-router";
 import { ElDialog, ElSwitch, ElMessage } from "element-plus";
 import {
   Blocks,
+  Sparkles,
+  Box,
   CircleCheck,
   Upload,
   Search,
@@ -216,7 +218,7 @@ async function read(entry: Entry) {
         class="heading flex flex-1 items-center gap-2"
         :class="!admin && 'text-3xl!'"
       >
-        <Blocks v-if="!admin" class="size-9 rounded-lg bg-muted p-2" />
+        <Sparkles v-if="!admin" class="size-9 rounded-lg bg-muted p-2" />
         {{ t(admin ? "skills.enterpriseSkills" : "skills.skill") }}
       </h1>
       <button v-if="admin" class="btn solid" @click="installing = true">
@@ -432,7 +434,7 @@ async function read(entry: Entry) {
         </article>
       </div>
       <p class="muted panel py-20 text-center" v-if="!admin && !list.length">
-        <Blocks class="mx-auto mb-4 size-12 rounded-xl bg-muted p-3" />
+        <Box class="mx-auto mb-4 size-12 rounded-xl bg-muted p-3" />
         {{
           t(
             query || category

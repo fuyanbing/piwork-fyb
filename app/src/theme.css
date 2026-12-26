@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../../server/lib/admin/members.ts";
 
 @custom-variant dark (&:is(.dark, .dark *));
 
@@ -7,7 +8,7 @@
 @theme inline {
   --font-sans:
     "Geist Variable", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "JetBrains Mono", monospace;
+  --font-mono: "Geist Mono Variable", ui-monospace, "JetBrains Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

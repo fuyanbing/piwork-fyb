@@ -8,11 +8,11 @@ import { t } from "../i18n";
 import AdminShell from "../components/AdminShell.vue";
 import Usage from "../components/Usage.vue";
 import {
-  User,
+  UserRound,
   Mail,
-  Shield,
+  ShieldCheck,
   Building2,
-  Calendar,
+  CalendarDays,
   Pencil,
 } from "lucide-vue-next";
 const editing = ref(false);
@@ -113,8 +113,8 @@ function change() {
 </script>
 <template>
   <AdminShell
-    ><section class="mx-auto max-w-[960px] md:pt-6 lg:pt-8">
-      <h1 class="heading">
+    ><section class="mx-auto max-w-[960px]">
+      <h1 class="text-2xl font-semibold">
         {{
           t(
             section === "profile"
@@ -159,7 +159,7 @@ function change() {
                   {{ t("profile.resetAvatar") }}
                 </button>
               </div>
-              <strong class="text-xl">{{
+              <strong class="text-xl font-semibold break-words">{{
                 account.name || account.email.split("@")[0]
               }}</strong><span class="muted">{{ account.email }}</span>
             </div>
@@ -173,14 +173,16 @@ function change() {
                     name = account.name || account.email.split('@')[0];
                   "
                 >
-                  <Pencil />{{ t(editing ? "common.cancel" : "profile.edit") }}
+                  <Pencil class="size-3!" />{{
+                    t(editing ? "common.cancel" : "profile.edit")
+                  }}
                 </button>
               </h2>
               <form
                 class="row gap-4 px-0! py-5!"
                 @submit.prevent="save({ name })"
               >
-                <User :size="17" /><span
+                <UserRound :size="20" /><span
                   class="w-20 shrink-0 text-muted-foreground"
                   >{{ t("profile.name") }}</span
                 >
@@ -202,7 +204,7 @@ function change() {
                 v-for="([icon, key, value], i) in [
                   [Mail, 'email', account.email],
                   [
-                    Shield,
+                    ShieldCheck,
                     'role',
                     account.roles.join(', ') ||
                       t('profile.roles.' + account.role),
@@ -212,11 +214,11 @@ function change() {
                     'department',
                     account.department || t('profile.unassigned'),
                   ],
-                  [Calendar, 'joined', account.createdAt],
+                  [CalendarDays, 'joined', account.createdAt],
                 ] as const"
                 :key="i"
               >
-                <component :is="icon" :size="17" /><span
+                <component :is="icon" :size="20" /><span
                   class="w-20 shrink-0 text-muted-foreground"
                   >{{ t("profile." + key) }}</span
                 >{{ value }}

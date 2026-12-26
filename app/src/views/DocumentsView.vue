@@ -14,10 +14,17 @@ import {
   PenLine,
   FolderInput,
   ChevronRight,
-  Plus,
+  ChevronDown,
+  Sparkles,
+  Sheet,
+  Presentation,
 } from "lucide-vue-next";
 import { ElDialog, ElPopover } from "element-plus";
-import { t, date } from "../i18n";
+import { t, locale } from "../i18n";
+import {
+  fileCategory,
+  formatFileSize,
+} from "../../../server/lib/documents/types";
 import { fileIcon, type LibraryFile } from "../types/library";
 import { inputName, useResource, request } from "../composables/actions";
 import DocumentEditor from "../components/DocumentEditor.vue";
@@ -72,9 +79,40 @@ const categories = [
 ];
 function category(f: LibraryFile) {
   if (f.kind === "folder") return "folders";
-  if (f.contentType?.startsWith("image/")) return "images";
-  if (/\.(csv|xlsx?|ods)$/i.test(f.name)) return "spreadsheets";
-  return /\.(pptx?|odp)$/i.test(f.name) ? "presentations" : "documents";
+  return fileCategory(f.name, f.contentType);
+}
+const styles = {
+  folders: { icon: Folder, color: "text-blue-500", label: "" },
+  images: {
+    icon: FileText,
+    color: "text-violet-500 bg-violet-50 dark:bg-violet-950/30",
+    label: "documents.coverImage",
+  },
+  spreadsheets: {
+    icon: Sheet,
+    color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30",
+    label: "documents.coverSheet",
+  },
+  presentations: {
+    icon: Presentation,
+    color: "text-orange-500 bg-orange-50 dark:bg-orange-950/30",
+    label: "documents.coverSlides",
+  },
+  documents: {
+    icon: FileText,
+    color: "text-blue-500 bg-blue-50 dark:bg-blue-950/30",
+    label: "",
+  },
+};
+function stamp(value: string) {
+  return new Date(value).toLocaleString(locale.value, {
+    day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
+    minute: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
 }
 const files = computed(() =>
   data.value.filter(
@@ -248,7 +286,7 @@ function view() {
             class="btn solid min-h-10! rounded-full! px-5!"
             :disabled="busy"
           >
-            {{ t("documents.new") }}<Plus /></button
+            {{ t("documents.new") }}<ChevronDown /></button
         ></template>
         <button
           class="item w-full"
@@ -305,14 +343,18 @@ function view() {
       <div
         :class="
           grid
-            ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+            ? 'grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(216px,1fr))] sm:gap-5'
             : 'panel'
         "
       >
         <article
           v-for="f in files"
           :key="f.id"
-          :class="grid ? 'panel flex flex-col p-3' : 'row'"
+          :class="
+            grid
+              ? 'panel flex flex-col p-2.5 sm:p-3.5 shadow-[0_4px_18px_rgb(0_0_0/2%)] transition hover:-translate-y-0.5 hover:shadow-md'
+              : 'row'
+          "
           class="group relative"
         >
           <button
@@ -321,12 +363,12 @@ function view() {
             @click="open(f)"
           >
             <div
-              class="grid shrink-0 place-items-center rounded-xl bg-muted relative"
-              :class="grid ? 'h-36' : 'size-10'"
+              class="grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border/55 bg-muted relative"
+              :class="grid ? 'aspect-[1.6] w-full' : 'size-10'"
             >
               <small
                 v-if="grid && f.source === 'ai'"
-                class="absolute right-2 top-2 rounded-full bg-card px-2 py-1 text-xs text-blue-500"
+                class="absolute right-[7px] top-[7px] z-10 rounded-[7px] bg-card px-2 py-[3px] text-[11px] font-medium leading-[18px] text-link shadow-xs"
                 >{{ t("documents.aiGenerated") }}</small
               >
               <Folder
@@ -338,28 +380,70 @@ function view() {
               <img
                 v-else-if="category(f) === 'images'"
                 loading="lazy"
-                class="size-full max-h-32 rounded-lg object-contain"
+                class="size-full min-h-0 object-cover transition-transform group-hover:scale-[1.03]"
                 :src="'/api/library/' + f.id + '?preview=1'"
                 :alt="f.name"
               />
-              <img
-                v-else-if="fileIcon(f.name)"
-                class="max-h-full"
-                :width="grid ? 46 : 24"
-                :src="fileIcon(f.name)"
-                alt=""
-              /><FileText v-else :size="grid ? 40 : 20" class="text-blue-500" />
-            </div>
-            <div class="min-w-0 text-left" :class="grid && 'pr-7'">
-              <p class="truncate font-medium">{{ f.name }}</p>
-              <small class="text-muted-foreground"
-                >{{ date(f.updatedAt) }}
-                {{
-                  f.size !== null
-                    ? " · " + Math.ceil(f.size / 1024) + " KB"
-                    : ""
-                }}</small
+              <div
+                v-else
+                class="flex flex-col items-center gap-3"
+                :class="styles[category(f)].color.split(' ')[0]"
               >
+                <img
+                  v-if="fileIcon(f.name)"
+                  :width="grid ? 42 : 24"
+                  :src="fileIcon(f.name)"
+                  alt=""
+                />
+                <component
+                  v-else
+                  :is="styles[category(f)].icon"
+                  :size="grid ? 42 : 20"
+                  :stroke-width="1.2"
+                />
+                <span
+                  v-if="grid"
+                  class="text-[10px] font-semibold tracking-[0.14em] opacity-75"
+                  >{{
+                    styles[category(f)].label
+                      ? t(styles[category(f)].label)
+                      : f.name.split(".").pop()?.toUpperCase()
+                  }}</span
+                >
+              </div>
+            </div>
+            <div
+              class="flex min-w-0 gap-[9px] text-left"
+              :class="grid && 'pr-6'"
+            >
+              <span
+                v-if="grid"
+                class="mt-0.5 grid size-[22px] shrink-0 place-items-center rounded-[5px]"
+                :class="styles[category(f)].color"
+              >
+                <img
+                  v-if="fileIcon(f.name)"
+                  width="16"
+                  :src="fileIcon(f.name)"
+                  alt=""
+                />
+                <component v-else :is="styles[category(f)].icon" :size="16" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p
+                  class="truncate text-[13px] font-medium leading-[21px] hover:underline"
+                  :title="f.name"
+                >
+                  {{ f.name }}
+                </p>
+                <p
+                  class="mt-[3px] truncate text-[11px] leading-[18px] text-muted-foreground"
+                  :title="stamp(f.updatedAt)"
+                >
+                  {{ f.size ? formatFileSize(f.size) : "—" }} ·
+                  {{ stamp(f.updatedAt) }}
+                </p>
+              </div>
             </div>
           </button>
           <ElPopover placement="bottom-end" trigger="click" :show-arrow="false">
@@ -406,7 +490,8 @@ function view() {
         }}
         <p class="mt-2">{{ t("documents.dropHint") }}</p>
       </div>
-      <p class="muted text-xs mt-2">
+      <p class="muted text-xs mt-6 flex items-center gap-2">
+        <Sparkles :size="14" class="shrink-0" />
         {{
           maxSize.maxFileSizeMB
             ? t("documents.limits", { maxMB: maxSize.maxFileSizeMB })

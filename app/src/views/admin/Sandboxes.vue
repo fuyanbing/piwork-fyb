@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { ElDrawer } from "element-plus";
-import { RefreshCw, Box } from "lucide-vue-next";
+import { RefreshCw, Container, Search } from "lucide-vue-next";
 import { useResource, request, confirmAction } from "../../composables/actions";
 import { date, t } from "../../i18n";
 import State from "../../components/State.vue";
@@ -75,11 +75,15 @@ async function action(s: Instance, action: string) {
   </header>
   <p class="muted mt-2">{{ t("admin.sandboxManagementDescription") }}</p>
   <div class="toolbar my-5">
-    <input
-      class="field flex-1 min-w-48!"
-      v-model.trim="query"
-      :placeholder="t('sandboxes.searchPlaceholder')"
-    />
+    <label class="relative min-w-48 flex-1">
+      <Search
+        :size="16"
+        class="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+      <input
+        class="field pl-9!"
+        v-model.trim="query"
+        :placeholder="t('sandboxes.searchPlaceholder')"
+    /></label>
     <div class="toolbar">
       <button
         class="btn border-0!"
@@ -149,7 +153,8 @@ async function action(s: Instance, action: string) {
         </tbody>
       </table>
       <p class="muted py-16 text-center" v-if="!data.instances.length">
-        <Box class="mx-auto mb-3" :size="28" /> {{ t("sandboxes.emptyTitle")
+        <Container class="mx-auto mb-3" :size="28" />
+        {{ t("sandboxes.emptyTitle")
         }}<small class="block mt-2">{{
           t("sandboxes.emptyDescription")
         }}</small>

@@ -7,6 +7,8 @@ import LibraryPicker from "../components/LibraryPicker.vue";
 import { computed, ref } from "vue";
 import {
   Clock3,
+  CirclePause,
+  ChevronRight,
   ArrowUp,
   Filter,
   Ellipsis,
@@ -15,19 +17,19 @@ import {
   CalendarClock,
   Share,
   Newspaper,
-  Radar,
+  Bot,
   Lightbulb,
   X,
   Pause,
   Play,
   Trash2,
-  PenLine,
+  Pencil,
   History,
   Plus,
   RotateCw,
 } from "lucide-vue-next";
 import { ElDialog, ElPopover, ElMessage } from "element-plus";
-import { t, date } from "../i18n";
+import { t, date, locale } from "../i18n";
 import { apiFetch } from "../api/client";
 import {
   useResource,
@@ -45,6 +47,7 @@ type Task = Form & {
   id: string;
   enabled: boolean;
   status: string;
+  lastRunAt?: string | null;
   nextRunAt: string | null;
   lastResult?: string;
   chatId?: string;
@@ -57,6 +60,71 @@ type Run = {
   chatId?: string;
   errorMessage?: string;
 };
+const labels: Record<string, string> = {
+  cancelled: "scheduledTasks.paused",
+  failed: "scheduledTasks.failed",
+  pending: "scheduledTasks.pending",
+  running: "scheduledTasks.running",
+  succeeded: "scheduledTasks.completed",
+};
+function describeSchedule(cron: string) {
+  const [minute, hour, day, month, week] = cron.split(/\s+/);
+  const time = `${hour?.padStart(2, "0")}:${minute?.padStart(2, "0")}`;
+  if (
+    /^\d+$/.test(minute) &&
+    /^\d+$/.test(hour) &&
+    day === "*" &&
+    month === "*"
+  ) {
+    if (week === "*") {
+      return t("scheduledTasks.daily", { time });
+    }
+    if (week === "1-5") {
+      return t("scheduledTasks.weekdays", { time });
+    }
+    if (/^[0-7]$/.test(week)) {
+      return t("scheduledTasks.weekly", {
+        day: t(
+          `scheduledTasks.${["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"][Number(week)]}`,
+        ),
+        time,
+      });
+    }
+  }
+  if (cron === "0 * * * *") {
+    return t("scheduledTasks.hourly");
+  }
+  return cron;
+}
+function relativeTime(value: string | null) {
+  if (!value) {
+    return t("scheduledTasks.notScheduled");
+  }
+  const milliseconds = new Date(value).getTime() - Date.now();
+  if (milliseconds <= 0) {
+    return t("scheduledTasks.soon");
+  }
+  const hours = Math.max(1, Math.round(milliseconds / 3_600_000));
+  if (hours < 24) {
+    return t("scheduledTasks.hoursLater", { count: hours });
+  }
+  const days = Math.round(hours / 24);
+  return t("scheduledTasks.daysLater", { count: days });
+}
+
+function taskTime(value: string, timeZone: string) {
+  try {
+    return new Date(value).toLocaleString(locale.value, {
+      day: "numeric",
+      month: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: timeZone || "Asia/Shanghai",
+    });
+  } catch {
+    return date(value);
+  }
+}
 const api = "/api/scheduled-tasks";
 const { data, loading, error, load } = useResource<Task[]>(() => api, []);
 const quick = ref(""),
@@ -97,7 +165,11 @@ async function shareTask(task: Task) {
   const data = {
     title: task.taskType,
     text:
-      task.prompt + "\n" + task.schedule.cron + " · " + task.schedule.timezone,
+      task.prompt +
+      "\n" +
+      describeSchedule(task.schedule.cron) +
+      " · " +
+      task.schedule.timezone,
     url: location.href,
   };
   if (!navigator.share)
@@ -311,28 +383,68 @@ async function action(task: Task, action: string) {
           :key="task.id"
           class="group flex min-h-24 items-center gap-3 rounded-md px-4 py-4 hover:bg-muted"
         >
-          <Clock3 class="text-muted-foreground" :size="19" />
-          <button
-            class="min-w-0 flex-1 text-left"
-            @click="action(task, 'history')"
+          <div
+            class="flex size-10 shrink-0 items-center justify-center text-muted-foreground"
           >
-            <p class="truncate text-base font-medium">{{ task.taskType }}</p>
-            <p class="muted truncate">{{ task.prompt }}</p>
-            <small
-              >{{ task.schedule.cron }} {{ task.schedule.timezone }}
+            <CirclePause :size="20" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <button
+              class="max-w-full truncate text-left text-base font-medium leading-6 hover:underline"
+              @click="action(task, 'history')"
+            >
+              {{ task.taskType }}
+            </button>
+            <p
+              class="flex flex-wrap items-center gap-x-1.5 text-sm leading-5 text-muted-foreground"
+            >
               {{
                 task.enabled
-                  ? t("scheduledTasks.nextRun", { time: date(task.nextRunAt) })
+                  ? describeSchedule(task.schedule.cron)
                   : t("scheduledTasks.paused")
-              }}</small
+              }}
+              <span v-if="task.enabled">{{
+                t("scheduledTasks.nextRun", {
+                  time: relativeTime(task.nextRunAt),
+                })
+              }}</span>
+            </p>
+            <p
+              class="mt-1 line-clamp-1 pr-24 text-sm leading-5 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
             >
-          </button>
+              {{ task.prompt }}
+            </p>
+            <div class="mt-1 flex flex-wrap items-center gap-3 text-xs">
+              <span
+                :class="
+                  task.status === 'failed'
+                    ? 'text-destructive'
+                    : 'text-muted-foreground'
+                "
+                >{{ labels[task.status] ? t(labels[task.status]) : task.status
+                }}{{
+                  task.lastRunAt
+                    ? " · " + taskTime(task.lastRunAt, task.schedule.timezone)
+                    : ""
+                }}</span
+              >
+              <RouterLink
+                v-if="task.chatId"
+                class="inline-flex items-center text-link hover:underline"
+                :to="'/chat/' + task.chatId"
+                >{{ t("scheduledTasks.viewResult") }}<ChevronRight :size="12"
+              /></RouterLink>
+            </div>
+            <p v-if="task.errorMessage" class="mt-2 text-xs text-destructive">
+              {{ t(task.errorMessage) }}
+            </p>
+          </div>
           <button
             class="icon md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
             :title="t('scheduledTasks.edit')"
             @click="start(task)"
           >
-            <PenLine />
+            <Pencil />
           </button>
           <ElPopover
             trigger="click"
@@ -416,7 +528,7 @@ async function action(task: Task, action: string) {
       <button
         v-for="(icon, key) in {
           news: Newspaper,
-          radar: Radar,
+          radar: Bot,
           inspiration: Lightbulb,
         }"
         :key="key"
@@ -518,7 +630,9 @@ async function action(task: Task, action: string) {
         </p>
         <p v-if="!history.runs.length">{{ t("scheduledTasks.noHistory") }}</p>
         <div class="row" v-for="r in history.runs" :key="r.id">
-          {{ date(r.startedAt) }} · {{ r.status }} {{ r.errorMessage
+          {{ taskTime(r.startedAt, history.task.schedule.timezone) }} ·
+          {{ labels[r.status] ? t(labels[r.status]) : r.status }}
+          {{ r.errorMessage && t(r.errorMessage)
           }}<RouterLink
             v-if="r.chatId"
             class="text-link"

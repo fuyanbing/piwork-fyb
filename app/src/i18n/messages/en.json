@@ -1128,6 +1128,8 @@
     "theLastEnabledAdministratorCannotBeDisabled": "The last enabled administrator cannot be disabled"
   },
   "chat": {
+    "copyTable": "Copy table",
+    "downloadTable": "Download table as CSV",
     "desktopSyncNotice": "This conversation was synced from desktop. Local files, attachments, skills, and MCP settings are not automatically available on Web.",
     "failedExecuteAction": "Failed to execute action",
     "sharedFilesUnsupported": "Viewing files in shared chats is currently not supported.",

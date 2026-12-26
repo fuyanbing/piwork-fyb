@@ -1,8 +1,10 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import "@fontsource-variable/geist/index.css";
+import "@fontsource-variable/geist-mono/index.css";
 import "./theme.css";
 import "element-plus/es/components/dialog/style/css";
+import "element-plus/es/components/drawer/style/css";
 import "element-plus/es/components/overlay/style/css";
 import "element-plus/es/components/message/style/css";
 import "element-plus/es/components/message-box/style/css";

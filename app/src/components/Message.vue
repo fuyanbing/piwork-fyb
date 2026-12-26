@@ -12,7 +12,7 @@ import {
 } from "lucide-vue-next";
 import { documentResult } from "../api/artifacts";
 import { collectSources } from "../api/sources";
-import { markdown } from "../composables/markdown";
+import MarkdownMessage from "./MarkdownMessage.vue";
 import type { ChatMessage, MessagePart, ChatSource } from "../types/chat";
 import { useChatStore } from "../stores/chat";
 import { t } from "../i18n";
@@ -64,11 +64,7 @@ function file(p: MessagePart) {
       >
         {{ p.text }}
       </div>
-      <div
-        v-else-if="p.type === 'text'"
-        class="prose prose-sm dark:prose-invert my-3 max-w-none text-[15px] leading-6 text-foreground [overflow-wrap:anywhere] prose-a:text-link prose-pre:overflow-x-auto"
-        v-html="markdown(p.text)"
-      />
+      <MarkdownMessage v-else-if="p.type === 'text'" :text="p.text" />
       <details
         v-else-if="p.type === 'reasoning'"
         class="my-3 text-sm text-muted-foreground"
@@ -172,11 +168,7 @@ function file(p: MessagePart) {
     </button>
     <div
       v-if="!readonly && message.id && !chat.isBusy"
-      class="mt-1 flex"
-      :class="
-        user &&
-        'md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100'
-      "
+      class="mt-1 flex transition-opacity duration-150 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100"
     >
       <button
         v-if="text"
@@ -223,12 +215,3 @@ function file(p: MessagePart) {
     </div>
   </article>
 </template>
-<style scoped>
-.prose :deep(table) {
-  display: block;
-  overflow: auto;
-}
-.prose :deep(img) {
-  max-height: 400px;
-}
-</style>
