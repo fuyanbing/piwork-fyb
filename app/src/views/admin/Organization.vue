@@ -419,7 +419,7 @@ watch(view, () => {
           "
         />
       </label>
-      <button class="btn solid" @click="show()">
+      <button class="btn solid gap-1!" @click="show()">
         <Plus />{{
           t(
             view === "members"
@@ -467,7 +467,7 @@ watch(view, () => {
             </button>
             <span v-else class="size-5 shrink-0" />
             <button
-              class="item min-w-0"
+              class="item min-w-0 h-10 rounded-[10px]!"
               :aria-label="d.name"
               :class="{ active: department?.id === d.id }"
               @click="selected = d.id"
@@ -790,34 +790,43 @@ watch(view, () => {
         />
       </div>
     </template>
-    <div v-else class="grid gap-5 md:grid-cols-[260px_minmax(0,1fr)]">
-      <section class="panel p-2">
-        <label class="relative mb-3 block"
+    <div v-else class="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <section class="panel p-2" :aria-label="t('admin.roleList')">
+        <label class="relative m-2 mb-5 block"
           ><Search
             class="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
             :size="16" /><input
-            class="field pl-9!"
+            class="field bg-muted/40! pl-9!"
+            :aria-label="t('admin.searchRoles')"
             type="search"
             :placeholder="t('admin.searchNameOrDescription')"
             v-model="search"
         /></label>
-        <button
-          class="item w-full mb-1 py-3! text-left"
-          :class="activeRole?.id === r.id && 'bg-muted'"
-          v-for="r in roles"
-          :key="r.id"
-          @click="roleId = r.id"
-        >
-          <div class="min-w-0 flex-1">
-            <strong>{{ r.name }}</strong>
-            <p class="muted truncate">{{ r.description }}</p>
-          </div>
-          <small>{{
-            t("admin.memberCount", { count: r.memberIds.length })
-          }}</small>
-        </button>
+        <div class="max-h-64 overflow-y-auto lg:max-h-[calc(100vh-240px)]">
+          <button
+            class="flex w-full items-center justify-between gap-3 rounded-md px-5 py-4 text-left text-sm transition-colors hover:bg-muted/50"
+            :aria-pressed="activeRole?.id === r.id"
+            :class="activeRole?.id === r.id && 'bg-muted'"
+            v-for="r in roles"
+            :key="r.id"
+            @click="
+              roleId = r.id;
+              roleTab = 'members';
+            "
+          >
+            <div class="min-w-0 flex-1">
+              <span class="block truncate font-medium">{{ r.name }}</span>
+              <span class="mt-1 block truncate text-xs text-muted-foreground">{{
+                r.description
+              }}</span>
+            </div>
+            <span class="shrink-0 text-muted-foreground">{{
+              t("admin.memberCount", { count: r.memberIds.length })
+            }}</span>
+          </button>
+        </div>
       </section>
-      <section v-if="activeRole" class="panel p-5 min-h-[640px]">
+      <section v-if="activeRole" class="panel p-4 sm:p-6 min-h-[640px]">
         <div class="toolbar">
           <h2 class="font-semibold text-lg">{{ activeRole.name }}</h2>
           <span

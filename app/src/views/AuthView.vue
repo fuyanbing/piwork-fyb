@@ -87,12 +87,13 @@ async function submit() {
             v-model="password"
             name="password"
             :autocomplete="register ? 'new-password' : 'current-password'"
-            :type="visible ? 'text' : 'password'"
+            :type="!register && visible ? 'text' : 'password'"
             placeholder="••••••••"
             class="field h-[50px] rounded-xl border-[#dbe1ec] bg-white px-12 text-sm text-[#172033]"
             required
             :minlength="register ? 6 : 1" />
           <button
+            v-if="!register"
             type="button"
             class="absolute right-1 top-1 grid size-11 place-items-center"
             :aria-label="t(visible ? 'auth.hidePassword' : 'auth.showPassword')"
@@ -154,11 +155,6 @@ async function submit() {
   height: 36px;
   padding-left: 12px;
   border-radius: 6px;
-}
-.registration button[type="button"] {
-  top: 0;
-  width: 36px;
-  height: 36px;
 }
 .registration button[type="submit"] {
   height: 36px;

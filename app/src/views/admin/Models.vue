@@ -274,7 +274,7 @@ async function add(testOnly: boolean) {
             })
           }}
           <button
-            class="btn text-xs"
+            class="btn min-h-8!"
             :disabled="!defaultProvider || busy"
             @click="defaultProvider && configure(defaultProvider)"
           >

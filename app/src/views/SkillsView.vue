@@ -10,7 +10,7 @@ import {
   CircleCheck,
   Upload,
   Search,
-  Plus,
+  PackagePlus,
   FileText,
   Trash2,
   ArrowUpRight,
@@ -222,7 +222,7 @@ async function read(entry: Entry) {
         {{ t(admin ? "skills.enterpriseSkills" : "skills.skill") }}
       </h1>
       <button v-if="admin" class="btn solid" @click="installing = true">
-        <Plus />{{ t("skills.installSkill") }}
+        <PackagePlus />{{ t("skills.installSkill") }}
       </button>
       <label v-if="!admin" class="field flex max-w-md items-center gap-2"
         ><Search :size="16" /><input
@@ -245,7 +245,7 @@ async function read(entry: Entry) {
         <button
           v-for="(count, key) in counts"
           :key="key"
-          class="relative mr-3 flex items-center gap-2 py-2 text-sm"
+          class="relative mr-3 flex items-center gap-2 py-2 text-[15px] leading-5"
           :class="enabled === key ? 'font-medium' : 'text-muted-foreground'"
           :aria-pressed="enabled === key"
           @click="enabled = key"

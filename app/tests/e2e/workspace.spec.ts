@@ -555,7 +555,15 @@ test("role policy tabs update only the selected policy", async ({ page }) => {
     memberIds: [user.id],
   };
   await page.route("*://*/api/admin/roles", (route) =>
-    route.fulfill({ json: { roles: [role], members: [user] } }),
+    route.fulfill({
+      json: {
+        roles: [
+          role,
+          { ...role, id: "other", name: "Observers", memberIds: [] },
+        ],
+        members: [user],
+      },
+    }),
   );
   let update: unknown;
   await page.route("*://*/api/admin/roles/*/policies", (route) => {
@@ -580,6 +588,11 @@ test("role policy tabs update only the selected policy", async ({ page }) => {
     .toEqual({
       tokenPolicy: { daily: 100, monthly: null, perRun: null, action: "block" },
     });
+  const other = page.getByRole("button", { name: /Observers/ });
+  await other.click();
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("main table")).toBeVisible();
+  await expect(page.locator("main table")).not.toContainText(user.email);
 });
 
 test("AI edits and suggestions refresh the matching open document without a data-id frame", async ({

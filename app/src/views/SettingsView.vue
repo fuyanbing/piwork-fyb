@@ -149,7 +149,7 @@ function change() {
               />
               <div class="toolbar">
                 <button
-                  class="btn rounded-full!"
+                  class="btn min-h-8!"
                   :disabled="busy"
                   @click="input?.click()"
                 >
@@ -167,13 +167,13 @@ function change() {
               <h2 class="toolbar font-semibold mb-3 text-base">
                 {{ t("profile.account") }}
                 <button
-                  class="btn rounded-full! ml-auto"
+                  class="btn min-h-8! ml-auto"
                   @click="
                     editing = !editing;
                     name = account.name || account.email.split('@')[0];
                   "
                 >
-                  <Pencil class="size-3!" />{{
+                  <Pencil class="size-4!" />{{
                     t(editing ? "common.cancel" : "profile.edit")
                   }}
                 </button>
