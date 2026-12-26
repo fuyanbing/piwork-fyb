@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { ElDialog, ElMessage, ElSwitch } from "element-plus";
 import {
   BrainCircuit,
+  Check,
   Eye,
   EyeOff,
   Settings2,
@@ -259,8 +260,8 @@ async function add(testOnly: boolean) {
     <header class="toolbar">
       <h1 class="heading flex-1">{{ t("modelPlugins.modelProviders") }}</h1>
     </header>
-    <p class="muted mt-2 mb-3">{{ t("modelPlugins.pageDescription") }}</p>
-    <button class="btn solid mb-7" @click="custom = true">
+    <p class="muted mt-2 mb-4">{{ t("modelPlugins.pageDescription") }}</p>
+    <button class="btn solid mb-7 rounded-md!" @click="custom = true">
       {{ t("modelPlugins.customAdd") }}
     </button>
 
@@ -426,7 +427,7 @@ async function add(testOnly: boolean) {
           </details>
         </article>
       </section>
-      <section class="mt-7 p-5">
+      <section class="panel mt-5 rounded-2xl! p-5">
         <header class="toolbar">
           <h2 class="mr-auto text-base font-semibold">
             {{ t("modelPlugins.discoverProviders") }}
@@ -435,21 +436,23 @@ async function add(testOnly: boolean) {
             ><Search :size="16" /><input
               class="w-full outline-none"
               v-model="query"
-              :placeholder="t('appSidebar.search')"
+              type="search"
+              :aria-label="t('admin.searchProviders')"
+              :placeholder="t('admin.searchProviderNameOrDescription')"
           /></label>
         </header>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <article
-            class="panel flex min-h-48 flex-col p-4"
+            class="panel flex min-h-48 flex-col p-4 rounded-xl! bg-background hover:border-[var(--hairline-strong)]"
             v-for="p in providers"
             :key="p.packageId"
           >
-            <div class="flex items-center gap-3">
+            <div class="flex items-start gap-3">
               <img class="size-10 rounded-xl" alt="" :src="image(p)" />
               <div>
                 <h3 class="font-medium">{{ p.name }}</h3>
-                <small class="text-muted-foreground"
-                  >{{ p.providerKey }} ·
+                <small class="mt-0.5 block text-xs text-muted-foreground"
+                  >v{{ p.version }} ·
                   {{
                     t("modelPlugins.modelCount", { count: p.models.length })
                   }}</small
@@ -457,18 +460,15 @@ async function add(testOnly: boolean) {
               </div>
             </div>
             <p class="muted mt-3 line-clamp-3">{{ p.description }}</p>
-            <div class="toolbar mt-3">
-              <span class="badge" v-for="tag in tags(p.models)" :key="tag">{{
-                tag
-              }}</span>
-            </div>
             <div class="mt-auto pt-4">
               <button
                 class="btn w-full"
                 :disabled="p.installed || busy"
                 @click="installing = p"
               >
-                {{ t(p.installed ? "skills.installed" : "skills.install") }}
+                <Check v-if="p.installed" />{{
+                  t(p.installed ? "skills.installed" : "skills.install")
+                }}
               </button>
             </div>
           </article>

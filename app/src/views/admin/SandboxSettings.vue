@@ -34,15 +34,17 @@ async function save() {
 <template>
   <section class="mx-auto max-w-[960px]">
     <h1 class="heading">{{ tr("title") }}</h1>
-    <p class="muted mt-2 mb-7">{{ tr("description") }}</p>
+    <p class="muted mt-2 mb-5">{{ tr("description") }}</p>
     <State :loading="loading" :error="error" @retry="load">
-      <div class="panel">
-        <h2 class="px-6 pt-5 text-base font-semibold">
+      <div class="panel rounded-lg! shadow-sm">
+        <h2
+          class="px-6 pt-6 text-2xl font-semibold tracking-tight leading-none"
+        >
           {{ tr("deployment") }}
         </h2>
-        <p class="muted px-6 py-4">{{ tr("deploymentNote") }}</p>
-        <div class="toolbar px-6 pb-5 text-xs">
-          <strong>{{ data.provider || tr("disabled") }}</strong><span
+        <p class="muted px-6 mt-1.5 mb-6">{{ tr("deploymentNote") }}</p>
+        <div class="toolbar gap-3 px-6 pb-6 text-sm">
+          <span class="badge">{{ data.provider || tr("disabled") }}</span><span
             >{{ tr("routing") }} · {{ data.routing }}</span
           ><span
             >{{ tr("proxy") }} ·
@@ -52,59 +54,68 @@ async function save() {
           >
         </div>
       </div>
-      <section class="panel mt-5">
-        <h2 class="px-6 pt-5 text-base font-semibold">{{ tr("limits") }}</h2>
-        <form class="grid gap-5 p-5" @submit.prevent="save">
-          <p>{{ tr("limitsNote") }}</p>
-          <div class="toolbar order-last">
-            <button
-              type="button"
-              class="btn"
-              @click="data.resource = { cpuCores: 1, memoryMB: 768 }"
-            >
-              {{ tr("lightPreset") }}
-            </button>
-            <button
-              type="button"
-              class="btn"
-              @click="data.resource = { cpuCores: 2, memoryMB: 2048 }"
-            >
-              {{ tr("defaultPreset") }}
-            </button>
-          </div>
-          <div class="grid gap-5">
-            <label class="label"
+      <section class="panel rounded-lg! shadow-sm mt-5">
+        <h2
+          class="px-6 pt-6 text-2xl font-semibold tracking-tight leading-none"
+        >
+          {{ tr("limits") }}
+        </h2>
+        <p class="muted px-6 mt-1.5 mb-6">{{ tr("limitsNote") }}</p>
+        <form class="grid gap-6 px-6 pb-6" @submit.prevent="save">
+          <div class="grid gap-6">
+            <label class="label gap-3 text-sm"
               >{{ tr("cpu")
               }}<input
-                class="field"
+                class="field rounded-md! py-[7px]"
+                :disabled="busy"
                 type="number"
                 required
                 v-model.number="data.resource.cpuCores"
                 min="0.25"
                 max="32"
                 step="0.25"
-              />{{ tr("cpuHint") }}</label
+              /><span class="muted font-normal">{{
+                tr("cpuHint")
+              }}</span></label
             >
-            <label class="label"
+            <label class="label gap-3 text-sm"
               >{{ tr("memory")
               }}<input
-                class="field"
+                class="field rounded-md! py-[7px]"
+                :disabled="busy"
                 type="number"
                 required
                 v-model.number="data.resource.memoryMB"
                 min="512"
                 max="32768"
                 step="128"
-              />{{ tr("memoryHint") }}</label
+              /><span class="muted font-normal">{{
+                tr("memoryHint")
+              }}</span></label
             >
           </div>
           <p class="muted">{{ tr("safetyNote") }}</p>
-          <button
-            class="btn solid justify-self-start"
-            :disabled="busy || unchanged"
-          >
-            {{ tr("save") }}
-          </button>
+          <div class="toolbar gap-3">
+            <button class="btn solid rounded-md!" :disabled="busy || unchanged">
+              {{ tr("save") }}
+            </button>
+            <button
+              type="button"
+              class="btn rounded-md!"
+              :disabled="busy"
+              @click="data.resource = { cpuCores: 1, memoryMB: 768 }"
+            >
+              {{ tr("lightPreset") }}
+            </button>
+            <button
+              type="button"
+              class="btn rounded-md!"
+              :disabled="busy"
+              @click="data.resource = { cpuCores: 2, memoryMB: 2048 }"
+            >
+              {{ tr("defaultPreset") }}
+            </button>
+          </div>
         </form>
       </section>
     </State>

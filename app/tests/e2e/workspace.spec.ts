@@ -1185,3 +1185,166 @@ test("MCP transport cards keep fields separate and actions visible on short scre
   await expect(dialog.locator("textarea")).toHaveCount(2);
   await expect(dialog.getByRole("button", { name: "取消" })).toBeInViewport();
 });
+
+test("Pi catalog confirms the displayed version and search ZIP never uploads on file selection", async ({
+  page,
+}) => {
+  await workspace(page);
+  let writes = 0;
+  const api = "/api/admin/pi-packages";
+  await page.route("**" + api + "**", (route) => {
+    if (route.request().method() !== "GET") {
+      writes++;
+      return route.fulfill({ json: {} });
+    }
+    return route.fulfill({
+      json: route.request().url().includes("/catalog?")
+        ? {
+            items: [{ name: "pi-demo", version: "2.3.0", description: "Demo" }],
+            total: 1,
+          }
+        : { packages: [] },
+    });
+  });
+  await page.route("**/api/admin/search-settings", (route) =>
+    route.fulfill({ json: { channels: [], revision: 1, policy: null } }),
+  );
+  await page.goto("/admin/tools?view=pi-plugins");
+  await page.getByRole("article").getByRole("button", { name: "安装" }).click();
+  const dialog = page.locator(".el-dialog:visible");
+  await expect(dialog).toContainText("npm:pi-demo@2.3.0");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
+  const catalog = page.waitForRequest(
+    (r) =>
+      r.url().includes("/catalog?") &&
+      r.url().includes("capability=web-search"),
+  );
+  await page.getByRole("link", { name: "联网搜索", exact: true }).click();
+  await catalog;
+  await expect(page).toHaveURL(/capability=web-search/);
+  await page.getByRole("button", { name: "上传搜索插件" }).click();
+  const upload = dialog.getByRole("button", { name: "上传", exact: true });
+  await expect(upload).toBeDisabled();
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "sample.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from("test"),
+  });
+  await expect(dialog).toContainText("sample.zip");
+  await expect(upload).toBeEnabled();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toBe(0);
+});
+
+test("the web-search switch preserves the active channel and does not rewrite keys", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/admin/pi-packages**", (route) =>
+    route.fulfill({ json: { packages: [], items: [], total: 0 } }),
+  );
+  const updates: unknown[] = [];
+  let policy = { enabled: false, primaryChannelId: "existing" };
+  await page.route("**/api/admin/search-settings", (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON();
+      updates.push(body);
+      policy = body.settings;
+    }
+    return route.fulfill({
+      json: {
+        channels: ["other", "existing"].map((id) => ({
+          id,
+          name: id,
+          valid: true,
+          enabled: true,
+          credential: { status: "configured" },
+        })),
+        revision: 3 + updates.length,
+        policy,
+      },
+    });
+  });
+  await page.goto("/admin/tools?view=pi-plugins&capability=web-search");
+  const toggle = page.getByRole("switch", { name: "联网搜索" });
+  const control = page.locator(".el-switch").filter({ has: toggle });
+  await expect(toggle).toBeEnabled();
+  await control.click();
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await control.click();
+  await expect(toggle).not.toBeChecked();
+  expect(updates).toEqual(
+    [true, false].map((enabled, index) => ({
+      expectedRevision: 3 + index,
+      settings: { enabled, primaryChannelId: "existing" },
+      channels: [],
+    })),
+  );
+});
+
+test("saved search service tests without saving, then retests the new revision after a key change", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.route("**/api/admin/pi-packages**", (route) =>
+    route.fulfill({ json: { packages: [], items: [], total: 0 } }),
+  );
+  let revision = 4;
+  const calls: string[] = [];
+  await page.route("**/api/admin/search-settings", (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON();
+      calls.push("patch:" + body.channels[0].credential.action);
+      revision++;
+    }
+    return route.fulfill({
+      json: {
+        revision,
+        channels: [
+          {
+            id: "demo",
+            name: "Demo",
+            enabled: true,
+            access: "ready",
+            valid: true,
+            revision,
+            credential: { status: "configured" },
+            diagnostic: { status: "untested" },
+          },
+        ],
+        policy: { enabled: true, primaryChannelId: "demo" },
+      },
+    });
+  });
+  await page.route(
+    "**/api/admin/search-settings/channels/demo/test",
+    (route) => {
+      calls.push("test:" + route.request().postDataJSON().expectedRevision);
+      return route.fulfill({
+        json: {
+          status: "passed",
+          applied: true,
+          durationMs: revision * 11,
+          channelRevision: revision,
+        },
+      });
+    },
+  );
+  await page.goto("/admin/tools?view=pi-plugins&capability=web-search");
+  await page.getByRole("button", { name: "配置搜索" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "测试连接" }).click();
+  await expect(dialog.getByRole("status")).toContainText("44");
+  expect(calls).toEqual(["test:4"]);
+  const input = dialog.locator("input[type=password]");
+  await input.fill("test-value");
+  await dialog.getByRole("button", { name: "保存并测试" }).click();
+  await expect(dialog.getByRole("status")).toContainText("55");
+  await expect(input).toHaveValue("");
+  expect(calls).toEqual(["test:4", "patch:replace", "test:5"]);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toHaveCount(0);
+});

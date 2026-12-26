@@ -67,7 +67,8 @@ Reference tree `main` at `c2d76c07`. The retained Next.js page components and ar
 | `/admin/organization?view=members` | Counts, member list and pagination |
 | `/admin/organization?view=permissions` | Role list, member picker, single-member replacement, model and quota tabs |
 | `/admin/tools` | MCP empty state, HTTP and stdio cards, scrollable fields and fixed actions |
-| `/admin/tools?view=pi-plugins` | Installed packages, search services tab and catalog loading |
+| `/admin/tools?view=pi-plugins` | Installed packages, search, pinned versions and source confirmation |
+| `/admin/tools?view=pi-plugins&capability=web-search` | Search switch, service credentials and connection tests, filtered catalog and ZIP upload confirmation |
 | `/admin/data` | Planned features, matching the reference placeholder |
 | `/admin/conversations` | Record, filters and pagination |
 | `/admin/token-statistics` | Filters, totals, stacked bars, model distribution, department and role rankings and a department table |
@@ -87,5 +88,7 @@ Run `pnpm test:vue` to exercise the Vue workflows in Chromium. The browser tests
 - Check ZIP selection, then switch back to the link tab. Preview a multi-skill repository and verify no candidate is selected by default. Switching away should release the preview. The third-party tab carries the same coming-soon message as the reference.
 
 Sharing follows the original owner flow. Reopening a dialog reuses the unexpired link in memory. After refreshing the page, opening the dialog can rotate the active link and invalidate the old one. Use disposable project and chat records for this check.
+
+For the extra web-search view, check that a selected file stays local until confirmation. Toggle the switch off and on in a test workspace and verify that it retains the selected channel. A connection test uses the saved revision. Saving and testing uses the new revision and leaves the result in the dialog. Live tests may incur provider fees.
 
 The remaining visual checks include populated lists, per-row menus, modal transitions, file thumbnails, typography and date formatting. The scheduled task quick prompt opens a prefilled conversation for review. Live paid model calls, optional package downloads, simultaneous collaborators, native desktop authorization and remote sandbox execution need separate integration testing. Repeat visual checks for other themes, screen sizes and languages before claiming exact parity.
